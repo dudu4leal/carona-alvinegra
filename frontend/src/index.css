@@ -137,6 +137,19 @@ th {
   font-size: 0.9rem;
 }
 
+th .ordenar {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+th .ordenar:hover {
+  text-decoration: underline;
+}
+
 .acoes {
   display: flex;
   gap: 0.5rem;
