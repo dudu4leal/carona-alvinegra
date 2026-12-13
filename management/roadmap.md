@@ -31,6 +31,7 @@
 | 100 | deploy | implemented | V7 |
 | 110 | atribuicao-responsavel-van | audited | V3 |
 | 120 | alocacao-manual | implemented | V8 |
+| 130 | listas-ordenacao-e-edicao | implemented | V1 |
 
 ---
 
@@ -49,4 +50,5 @@
               └─> 110 (atribuicao-responsavel-van)  [depende de 40, 70, 80, 90]
                     ├─> 100 (deploy)                [depende de 10..110]
                     └─> 120 (alocacao-manual)       [depende de 20, 40, 70, 80, 90, 110; supersede partes de 20/40/70/80/90]
+                          └─> 130 (listas-ordenacao-e-edicao) [depende de 40, 90; supersede a edição inline de 40/90]
 ```

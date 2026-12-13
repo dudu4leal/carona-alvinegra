@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { api, apiErrorMessage } from '../api/client';
+import CabecalhoOrdenavel from '../components/CabecalhoOrdenavel';
+import { useOrdenacao } from '../hooks/useOrdenacao';
 import type { Grupo, GrupoRequest, Rota } from '../types';
 
+const ROTAS: Rota[] = ['Quitandinha', 'Bingen'];
+
+type CampoGrupo = 'nome' | 'rota' | 'participantes';
+
 export default function GruposPage() {
+  const navigate = useNavigate();
   const [grupos, setGrupos] = useState<Grupo[]>([]);
   const [nome, setNome] = useState('');
   const [rota, setRota] = useState<Rota>('Quitandinha');
-  const [editandoId, setEditandoId] = useState<string | null>(null);
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
 
@@ -30,16 +37,32 @@ export default function GruposPage() {
     void carregar();
   }, [carregar]);
 
+  const comparar = useCallback((a: Grupo, b: Grupo, campo: CampoGrupo) => {
+    const porNome = () =>
+      a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' });
+
+    switch (campo) {
+      case 'rota':
+        return a.rota.localeCompare(b.rota, 'pt-BR') || porNome();
+
+      case 'participantes':
+        return a.participantes.length - b.participantes.length || porNome();
+
+      case 'nome':
+      default:
+        return porNome();
+    }
+  }, []);
+
+  const { ordenados, campo, direcao, ordenarPor } = useOrdenacao<Grupo, CampoGrupo>(
+    grupos,
+    comparar,
+    'nome',
+  );
+
   function limpar() {
     setNome('');
     setRota('Quitandinha');
-    setEditandoId(null);
-  }
-
-  function editar(grupo: Grupo) {
-    setEditandoId(grupo.id);
-    setNome(grupo.nome);
-    setRota(grupo.rota);
   }
 
   async function salvar(event: FormEvent) {
@@ -48,12 +71,7 @@ export default function GruposPage() {
     const payload: GrupoRequest = { nome, rota };
 
     try {
-      if (editandoId) {
-        await api.put(`/api/grupos/${editandoId}`, payload);
-      } else {
-        await api.post('/api/grupos', payload);
-      }
-
+      await api.post('/api/grupos', payload);
       limpar();
       await carregar();
     } catch (error) {
@@ -61,9 +79,17 @@ export default function GruposPage() {
     }
   }
 
-  async function excluir(id: string) {
+  async function excluir(grupo: Grupo) {
+    if (
+      !window.confirm(
+        `Excluir "${grupo.nome}"? Esta ação não pode ser desfeita.`,
+      )
+    ) {
+      return;
+    }
+
     try {
-      await api.delete(`/api/grupos/${id}`);
+      await api.delete(`/api/grupos/${grupo.id}`);
       await carregar();
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 409) {
@@ -89,16 +115,16 @@ export default function GruposPage() {
         <label>
           Rota
           <select value={rota} onChange={(event) => setRota(event.target.value as Rota)}>
-            <option value="Quitandinha">Quitandinha</option>
-            <option value="Bingen">Bingen</option>
+            {ROTAS.map((opcao) => (
+              <option key={opcao} value={opcao}>
+                {opcao}
+              </option>
+            ))}
           </select>
         </label>
 
         <div className="acoes">
-          <button type="submit">{editandoId ? 'Salvar' : 'Criar'}</button>
-          {editandoId && (
-            <button type="button" onClick={limpar}>Cancelar</button>
-          )}
+          <button type="submit">Criar</button>
         </div>
       </form>
 
@@ -108,27 +134,51 @@ export default function GruposPage() {
         <table>
           <thead>
             <tr>
-              <th>Nome</th>
-              <th>Rota</th>
-              <th>Participantes</th>
+              <CabecalhoOrdenavel
+                label="Nome"
+                campo="nome"
+                campoAtivo={campo}
+                direcao={direcao}
+                onOrdenar={ordenarPor}
+              />
+              <CabecalhoOrdenavel
+                label="Rota"
+                campo="rota"
+                campoAtivo={campo}
+                direcao={direcao}
+                onOrdenar={ordenarPor}
+              />
+              <CabecalhoOrdenavel
+                label="Participantes"
+                campo="participantes"
+                campoAtivo={campo}
+                direcao={direcao}
+                onOrdenar={ordenarPor}
+              />
               <th>Ações</th>
             </tr>
           </thead>
           <tbody>
-            {grupos.length === 0 && (
+            {ordenados.length === 0 && (
               <tr>
                 <td colSpan={4}>Nenhum grupo cadastrado.</td>
               </tr>
             )}
 
-            {grupos.map((grupo) => (
+            {ordenados.map((grupo) => (
               <tr key={grupo.id}>
                 <td>{grupo.nome}</td>
                 <td>{grupo.rota}</td>
                 <td>{grupo.participantes.length}</td>
                 <td className="acoes">
-                  <button type="button" onClick={() => editar(grupo)}>Editar</button>
-                  <button type="button" className="perigo" onClick={() => void excluir(grupo.id)}>
+                  <button type="button" onClick={() => navigate(`/grupos/${grupo.id}`)}>
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    className="perigo"
+                    onClick={() => void excluir(grupo)}
+                  >
                     Excluir
                   </button>
                 </td>

@@ -1,18 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, apiErrorMessage } from '../api/client';
+import CabecalhoOrdenavel from '../components/CabecalhoOrdenavel';
+import { useOrdenacao } from '../hooks/useOrdenacao';
 import type { Grupo, Participante, ParticipanteRequest, Rota } from '../types';
 
 const ROTAS: Rota[] = ['Quitandinha', 'Bingen'];
 
+type CampoParticipante = 'nome' | 'rota' | 'grupo';
+
 export default function ParticipantesPage() {
+  const navigate = useNavigate();
   const [participantes, setParticipantes] = useState<Participante[]>([]);
   const [grupos, setGrupos] = useState<Grupo[]>([]);
   const [nome, setNome] = useState('');
   const [whatsApp, setWhatsApp] = useState('');
   const [rota, setRota] = useState<Rota | ''>('');
   const [grupoId, setGrupoId] = useState('');
-  const [editandoId, setEditandoId] = useState<string | null>(null);
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
 
@@ -39,20 +44,61 @@ export default function ParticipantesPage() {
     void carregar();
   }, [carregar]);
 
+  const grupoPorId = useMemo(
+    () => new Map(grupos.map((grupo) => [grupo.id, grupo])),
+    [grupos],
+  );
+
+  const comparar = useCallback(
+    (a: Participante, b: Participante, campo: CampoParticipante) => {
+      const porNome = () =>
+        a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' });
+
+      switch (campo) {
+        case 'rota':
+          return a.rota.localeCompare(b.rota, 'pt-BR') || porNome();
+
+        case 'grupo': {
+          const nomeA = a.grupoId ? grupoPorId.get(a.grupoId)?.nome ?? '' : '';
+          const nomeB = b.grupoId ? grupoPorId.get(b.grupoId)?.nome ?? '' : '';
+
+          // Participantes sem grupo vão para o fim na ordem crescente.
+          if (!nomeA && !nomeB) {
+            return porNome();
+          }
+
+          if (!nomeA) {
+            return 1;
+          }
+
+          if (!nomeB) {
+            return -1;
+          }
+
+          return (
+            nomeA.localeCompare(nomeB, 'pt-BR', { sensitivity: 'base' }) || porNome()
+          );
+        }
+
+        case 'nome':
+        default:
+          return porNome();
+      }
+    },
+    [grupoPorId],
+  );
+
+  const { ordenados, campo, direcao, ordenarPor } = useOrdenacao<Participante, CampoParticipante>(
+    participantes,
+    comparar,
+    'nome',
+  );
+
   function limpar() {
     setNome('');
     setWhatsApp('');
     setRota('');
     setGrupoId('');
-    setEditandoId(null);
-  }
-
-  function editar(participante: Participante) {
-    setEditandoId(participante.id);
-    setNome(participante.nome);
-    setWhatsApp(participante.whatsApp);
-    setRota(participante.rota);
-    setGrupoId(participante.grupoId ?? '');
   }
 
   function trocarRota(novaRota: Rota | '') {
@@ -75,7 +121,7 @@ export default function ParticipantesPage() {
       return '—';
     }
 
-    return grupos.find((grupo) => grupo.id === id)?.nome ?? '—';
+    return grupoPorId.get(id)?.nome ?? '—';
   }
 
   async function salvar(event: FormEvent) {
@@ -93,12 +139,7 @@ export default function ParticipantesPage() {
     };
 
     try {
-      if (editandoId) {
-        await api.put(`/api/participantes/${editandoId}`, payload);
-      } else {
-        await api.post('/api/participantes', payload);
-      }
-
+      await api.post('/api/participantes', payload);
       limpar();
       await carregar();
     } catch (error) {
@@ -106,9 +147,17 @@ export default function ParticipantesPage() {
     }
   }
 
-  async function excluir(id: string) {
+  async function excluir(participante: Participante) {
+    if (
+      !window.confirm(
+        `Excluir "${participante.nome}"? Esta ação não pode ser desfeita.`,
+      )
+    ) {
+      return;
+    }
+
     try {
-      await api.delete(`/api/participantes/${id}`);
+      await api.delete(`/api/participantes/${participante.id}`);
       await carregar();
     } catch (error) {
       setErro(apiErrorMessage(error));
@@ -169,11 +218,8 @@ export default function ParticipantesPage() {
 
         <div className="acoes">
           <button type="submit" disabled={!rota}>
-            {editandoId ? 'Salvar' : 'Criar'}
+            Criar
           </button>
-          {editandoId && (
-            <button type="button" onClick={limpar}>Cancelar</button>
-          )}
         </div>
       </form>
 
@@ -183,32 +229,55 @@ export default function ParticipantesPage() {
         <table>
           <thead>
             <tr>
-              <th>Nome</th>
+              <CabecalhoOrdenavel
+                label="Nome"
+                campo="nome"
+                campoAtivo={campo}
+                direcao={direcao}
+                onOrdenar={ordenarPor}
+              />
               <th>WhatsApp</th>
-              <th>Rota</th>
-              <th>Grupo</th>
+              <CabecalhoOrdenavel
+                label="Rota"
+                campo="rota"
+                campoAtivo={campo}
+                direcao={direcao}
+                onOrdenar={ordenarPor}
+              />
+              <CabecalhoOrdenavel
+                label="Grupo"
+                campo="grupo"
+                campoAtivo={campo}
+                direcao={direcao}
+                onOrdenar={ordenarPor}
+              />
               <th>Ações</th>
             </tr>
           </thead>
           <tbody>
-            {participantes.length === 0 && (
+            {ordenados.length === 0 && (
               <tr>
                 <td colSpan={5}>Nenhum participante cadastrado.</td>
               </tr>
             )}
 
-            {participantes.map((participante) => (
+            {ordenados.map((participante) => (
               <tr key={participante.id}>
                 <td>{participante.nome}</td>
                 <td>{participante.whatsApp}</td>
                 <td>{participante.rota}</td>
                 <td>{nomeDoGrupo(participante.grupoId)}</td>
                 <td className="acoes">
-                  <button type="button" onClick={() => editar(participante)}>Editar</button>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/participantes/${participante.id}`)}
+                  >
+                    Editar
+                  </button>
                   <button
                     type="button"
                     className="perigo"
-                    onClick={() => void excluir(participante.id)}
+                    onClick={() => void excluir(participante)}
                   >
                     Excluir
                   </button>
