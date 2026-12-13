@@ -23,7 +23,7 @@ Ordem justificada: `.dockerignore` e `.env.example`/`.gitignore` vêm antes dos 
 **Validation:**
 - [ ] `.dockerignore` existe na raiz e contém `**/node_modules`, `**/bin`, `**/obj`, `**/dist`, `.env`, `*.md` e `node.exe`.
 - [ ] Nenhuma entrada remove `backend/` ou `frontend/` do contexto (os Dockerfiles dependem deles).
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 2: Criar `.env.example` e ajustar `.gitignore`
 
@@ -44,7 +44,7 @@ Ordem justificada: `.dockerignore` e `.env.example`/`.gitignore` vêm antes dos 
 - [ ] `git check-ignore -v .env` retorna a linha do `.gitignore` (arquivo ignorado).
 - [ ] `git check-ignore -v frontend/package-lock.json` mostra a regra `!frontend/package-lock.json` como última correspondência (a negação venceu; exit code 0).
 - [ ] `.env` não está no índice do git (`git ls-files .env` retorna vazio).
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 3: Criar `backend/Dockerfile`
 
@@ -57,7 +57,7 @@ Ordem justificada: `.dockerignore` e `.env.example`/`.gitignore` vêm antes dos 
 **Validation:**
 - [ ] O arquivo contém dois `FROM`, o caminho explícito `src/CaronaAlvinegra.Api/CaronaAlvinegra.Api.csproj`, `ASPNETCORE_URLS=http://+:8080` e o `ENTRYPOINT` com `CaronaAlvinegra.Api.dll`.
 - [ ] (requer Docker) `docker build -f backend/Dockerfile .` conclui com exit code 0.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 4: Criar `frontend/nginx.conf` e `frontend/Dockerfile`
 
@@ -74,7 +74,7 @@ Ordem justificada: `.dockerignore` e `.env.example`/`.gitignore` vêm antes dos 
 - [ ] `frontend/package-lock.json` existe.
 - [ ] `frontend/Dockerfile` contém `ARG VITE_API_URL=/` **antes** de `RUN npm run build`.
 - [ ] (requer Docker) `docker build -f frontend/Dockerfile .` conclui com exit code 0.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 5: Criar `docker-compose.yml`
 
@@ -87,7 +87,7 @@ Ordem justificada: `.dockerignore` e `.env.example`/`.gitignore` vêm antes dos 
 **Validation:**
 - [ ] (requer Docker) `docker compose config` conclui com exit code 0 com um `.env` temporário criado a partir de `.env.example` (remover o `.env` temporário ao final; nunca commitar).
 - [ ] O YAML declara exatamente 3 serviços e o volume `pgdata`; `db` não tem `ports`; backend publica `127.0.0.1:8080:8080`.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 6: Aplicar migrations no startup do backend
 
@@ -102,7 +102,7 @@ Ordem justificada: `.dockerignore` e `.env.example`/`.gitignore` vêm antes dos 
 - [ ] `grep -n "maxAttempts = 10" backend/src/CaronaAlvinegra.Api/Program.cs` retorna uma ocorrência.
 - [ ] A linha do `Migrate()` aparece depois de `builder.Build()` e antes de `UseCors`/`MapControllers`/`SeedAdminUserAsync`.
 - [ ] `dotnet build backend/CaronaAlvinegra.sln` conclui sem erros.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 7: Criar `deploy.md`
 
@@ -118,7 +118,7 @@ Ordem justificada: `.dockerignore` e `.env.example`/`.gitignore` vêm antes dos 
 - [ ] `deploy.md` existe na raiz e contém as 7 seções na ordem exigida.
 - [ ] Contém `docker compose up -d --build`, `docker compose down -v` (com aviso de perda de dados) e `curl -fsS http://127.0.0.1:8080/health`.
 - [ ] Nenhum valor de `JWT_KEY`/`SEED_ADMIN_PASSWORD`/`POSTGRES_PASSWORD` real aparece no documento.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 8: Executar e registrar o smoke test E2E
 
@@ -135,4 +135,4 @@ Ordem justificada: `.dockerignore` e `.env.example`/`.gitignore` vêm antes dos 
 - [ ] Dados persistem após `down` + `up -d`.
 - [ ] `.env` não está rastreado pelo git.
 - [ ] A seção "Registro do último smoke test" do `deploy.md` está preenchida com data e saídas.
-**Status:** [ ] pending
+**Status:** [x] done

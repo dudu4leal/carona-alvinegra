@@ -28,7 +28,7 @@
 | 70 | algoritmo-alocacao | audited | V2 |
 | 80 | lista-oficial | audited | V3 |
 | 90 | frontend-react | audited | V6 |
-| 100 | deploy | verified | V7 |
+| 100 | deploy | implemented | V7 |
 | 110 | atribuicao-responsavel-van | audited | V3 |
 
 ---

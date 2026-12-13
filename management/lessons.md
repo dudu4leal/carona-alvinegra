@@ -66,4 +66,25 @@ Se o erro persistir após definir as variáveis, rodar `dotnet build-server shut
 
 ---
 
+## L5: `docker image ls` superestima tamanho no image store containerd
+
+**Date:** 2026-12-13
+**Category:** tooling
+
+**Problem:** O NFR-004 do Spec 100 exige imagem de frontend ≤ 100 MB, mas `docker image ls` exibiu
+`103MB` para uma imagem cujo conteúdo próprio soma ~0,3 MB (`dist` = 283 kB, `nginx.conf` = 20,5 kB).
+A imagem base `nginx:alpine` isolada (`FROM nginx:alpine` sem mais nada) mede 102.161.290 bytes no
+Docker Desktop com o snapshotter containerd — o store contabiliza camadas comprimidas e descompactadas,
+inflando o valor. O tamanho oficial descompactado da `nginx:alpine` amd64 é ~50 MB.
+
+**Solution:** Medir com `docker image inspect <img> --format '{{.Size}}'` (bytes exatos) e explicitar a
+unidade ao comparar com um limite. `102.548.883` bytes = 97,8 MiB (passa em MiB) e 102,5 MB decimal
+(não passa em MB). Registrar a medição e a unidade na evidência do smoke test.
+
+**Takeaway:** Antes de mudar uma imagem base para "cumprir" um limite de tamanho, medir a base isolada
+(`docker build -t tmp - <<< 'FROM <base>'`). Se a base sozinha já estoura o limite, o problema é de
+medição/ambiente, não de implementação — documentar em vez de trocar a base exigida pelo spec.
+
+---
+
 (Add more lessons as they are discovered during development.)
