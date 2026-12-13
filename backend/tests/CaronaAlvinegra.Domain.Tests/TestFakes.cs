@@ -142,6 +142,34 @@ internal sealed class FakeListaEsperaRepository : IListaEsperaRepository
         Task.FromResult(Lista);
 }
 
+internal sealed class FakeParticipanteJogoRepository : IParticipanteJogoRepository
+{
+    public List<ParticipanteJogo> Itens { get; } = new();
+
+    public Task<List<Guid>> GetParticipanteIdsAsync(Guid jogoId) =>
+        Task.FromResult(Itens
+            .Where(x => x.JogoId == jogoId)
+            .Select(x => x.ParticipanteId)
+            .ToList());
+
+    public Task<bool> ExistsAsync(Guid jogoId, Guid participanteId) =>
+        Task.FromResult(Itens.Any(x => x.JogoId == jogoId && x.ParticipanteId == participanteId));
+
+    public Task<ParticipanteJogo?> GetAsync(Guid jogoId, Guid participanteId) =>
+        Task.FromResult(Itens.FirstOrDefault(x =>
+            x.JogoId == jogoId && x.ParticipanteId == participanteId));
+
+    public Task AddAsync(ParticipanteJogo item)
+    {
+        Itens.Add(item);
+        return Task.CompletedTask;
+    }
+
+    public void Remove(ParticipanteJogo item) => Itens.Remove(item);
+
+    public Task SaveChangesAsync() => Task.CompletedTask;
+}
+
 /// <summary>Cenário compartilhado dos testes de alocação: fakes + serviço + fábricas.</summary>
 internal sealed class CenarioAlocacao
 {
@@ -151,6 +179,7 @@ internal sealed class CenarioAlocacao
     public FakePagamentoRepository Pagamentos { get; } = new();
     public FakeAlocacaoRepository Alocacoes { get; } = new();
     public FakeListaEsperaRepository ListasEspera { get; } = new();
+    public FakeParticipanteJogoRepository Convocacoes { get; } = new();
     public AlocacaoService Service { get; }
 
     public CenarioAlocacao()
@@ -162,6 +191,7 @@ internal sealed class CenarioAlocacao
             Jogos,
             Alocacoes,
             ListasEspera,
+            Convocacoes,
             new Alocador());
     }
 
@@ -200,9 +230,27 @@ internal sealed class CenarioAlocacao
         return participante;
     }
 
+    public void Convocar(Jogo jogo, IEnumerable<Guid> participanteIds)
+    {
+        foreach (var id in participanteIds.Distinct())
+        {
+            if (!Convocacoes.Itens.Any(x => x.JogoId == jogo.Id && x.ParticipanteId == id))
+                Convocacoes.Itens.Add(new ParticipanteJogo(jogo.Id, id));
+        }
+    }
+
+    public void Convocar(Jogo jogo, Grupo grupo) =>
+        Convocar(jogo, grupo.Participantes.Select(p => p.Id));
+
+    public void Convocar(Jogo jogo, Participante participante) =>
+        Convocar(jogo, new[] { participante.Id });
+
     public void Pagar(Jogo jogo, IEnumerable<Guid> participanteIds)
     {
-        foreach (var id in participanteIds)
+        var ids = participanteIds.ToList();
+        Convocar(jogo, ids);
+
+        foreach (var id in ids)
         {
             var pagamento = new Pagamento(id, jogo.Id);
             pagamento.MarcarPago();

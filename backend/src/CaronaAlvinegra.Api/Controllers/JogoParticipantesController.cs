@@ -1,0 +1,45 @@
+using CaronaAlvinegra.Application.Dtos;
+using CaronaAlvinegra.Application.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace CaronaAlvinegra.Api.Controllers;
+
+[ApiController]
+[Route("api/jogos/{jogoId}/participantes")]
+[Authorize]
+public class JogoParticipantesController : ControllerBase
+{
+    private readonly ConvocacaoService _service;
+
+    public JogoParticipantesController(ConvocacaoService service)
+    {
+        _service = service;
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<List<ConvocadoResponse>>> Listar(Guid jogoId)
+    {
+        var resultado = await _service.ListarAsync(jogoId);
+        return resultado is null ? NotFound() : Ok(resultado);
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<List<ConvocadoResponse>>> Convocar(
+        Guid jogoId, [FromBody] ConvocarParticipantesRequest request)
+    {
+        var resultado = await _service.AdicionarAsync(jogoId, request.ParticipanteIds);
+        return resultado is null ? NotFound() : Ok(resultado);
+    }
+
+    [HttpDelete("{participanteId}")]
+    public async Task<IActionResult> Remover(Guid jogoId, Guid participanteId)
+    {
+        var resultado = await _service.RemoverAsync(jogoId, participanteId);
+
+        if (resultado is null || resultado == false)
+            return NotFound();
+
+        return NoContent();
+    }
+}

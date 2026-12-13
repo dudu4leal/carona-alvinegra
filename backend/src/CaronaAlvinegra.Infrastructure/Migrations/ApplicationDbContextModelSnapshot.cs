@@ -183,6 +183,21 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                     b.ToTable("Participantes", (string)null);
                 });
 
+            modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.ParticipanteJogo", b =>
+                {
+                    b.Property<Guid>("JogoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ParticipanteId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("JogoId", "ParticipanteId");
+
+                    b.HasIndex("ParticipanteId");
+
+                    b.ToTable("ParticipantesJogo", (string)null);
+                });
+
             modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.Spin", b =>
                 {
                     b.Property<Guid>("Id")
@@ -509,6 +524,21 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                         .WithMany("Participantes")
                         .HasForeignKey("GrupoId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.ParticipanteJogo", b =>
+                {
+                    b.HasOne("CaronaAlvinegra.Domain.Entities.Jogo", null)
+                        .WithMany()
+                        .HasForeignKey("JogoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CaronaAlvinegra.Domain.Entities.Participante", null)
+                        .WithMany()
+                        .HasForeignKey("ParticipanteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.SpinAlocado", b =>

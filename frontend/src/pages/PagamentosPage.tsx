@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, apiErrorMessage } from '../api/client';
-import type {
-  DesmarcarPagamento,
-  Grupo,
-  Jogo,
-  Pagamento,
-  Participante,
-} from '../types';
+import { api, apiErrorMessage, obterConvocados } from '../api/client';
+import type { Convocado, DesmarcarPagamento, Grupo, Jogo, Pagamento } from '../types';
 
 export default function PagamentosPage() {
   const [jogos, setJogos] = useState<Jogo[]>([]);
-  const [participantes, setParticipantes] = useState<Participante[]>([]);
   const [grupos, setGrupos] = useState<Grupo[]>([]);
   const [jogoId, setJogoId] = useState('');
+  const [convocados, setConvocados] = useState<Convocado[]>([]);
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
   const [aviso, setAviso] = useState('');
   const [erro, setErro] = useState('');
@@ -24,14 +18,12 @@ export default function PagamentosPage() {
     setCarregando(true);
 
     try {
-      const [jogosRes, participantesRes, gruposRes] = await Promise.all([
+      const [jogosRes, gruposRes] = await Promise.all([
         api.get<Jogo[]>('/api/jogos'),
-        api.get<Participante[]>('/api/participantes'),
         api.get<Grupo[]>('/api/grupos'),
       ]);
 
       setJogos(jogosRes.data);
-      setParticipantes(participantesRes.data);
       setGrupos(gruposRes.data);
       setErro('');
     } catch (error) {
@@ -41,19 +33,24 @@ export default function PagamentosPage() {
     }
   }, []);
 
-  const carregarPagamentos = useCallback(async (id: string) => {
+  const carregarJogo = useCallback(async (id: string) => {
     const atual = ++sequencia.current;
 
     if (!id) {
+      setConvocados([]);
       setPagamentos([]);
       return;
     }
 
     try {
-      const { data } = await api.get<Pagamento[]>(`/api/jogos/${id}/pagamentos`);
+      const [convocadosData, pagamentosData] = await Promise.all([
+        obterConvocados(id),
+        api.get<Pagamento[]>(`/api/jogos/${id}/pagamentos`).then((response) => response.data),
+      ]);
 
       if (atual === sequencia.current) {
-        setPagamentos(data);
+        setConvocados(convocadosData);
+        setPagamentos(pagamentosData);
         setErro('');
       }
     } catch (error) {
@@ -69,8 +66,8 @@ export default function PagamentosPage() {
 
   useEffect(() => {
     setAviso('');
-    void carregarPagamentos(jogoId);
-  }, [jogoId, carregarPagamentos]);
+    void carregarJogo(jogoId);
+  }, [jogoId, carregarJogo]);
 
   function nomeDoGrupo(id: string | null): string {
     if (!id) {
@@ -93,7 +90,7 @@ export default function PagamentosPage() {
 
       if (atual === sequencia.current) {
         setAviso('');
-        await carregarPagamentos(jogoId);
+        await carregarJogo(jogoId);
       }
     } catch (error) {
       if (atual === sequencia.current) {
@@ -122,7 +119,7 @@ export default function PagamentosPage() {
           ? 'Pagamento desmarcado: reembolso devido.'
           : 'Pagamento desmarcado: sem reembolso.',
       );
-      await carregarPagamentos(jogoId);
+      await carregarJogo(jogoId);
     } catch (error) {
       if (atual === sequencia.current) {
         setErro(apiErrorMessage(error));
@@ -158,37 +155,35 @@ export default function PagamentosPage() {
         <p>Carregando…</p>
       ) : !jogoId ? (
         <p>Selecione um jogo para ver os pagamentos.</p>
+      ) : convocados.length === 0 ? (
+        <p>Nenhum participante convocado para este jogo.</p>
       ) : (
         <table>
           <thead>
             <tr>
               <th>Participante</th>
+              <th>Rota</th>
               <th>Grupo</th>
               <th>Status</th>
               <th>Ações</th>
             </tr>
           </thead>
           <tbody>
-            {participantes.length === 0 && (
-              <tr>
-                <td colSpan={4}>Nenhum participante cadastrado.</td>
-              </tr>
-            )}
-
-            {participantes.map((participante) => {
-              const pago = pagamentoDe(participante.id)?.pago ?? false;
+            {convocados.map((convocado) => {
+              const pago = pagamentoDe(convocado.participanteId)?.pago ?? convocado.pago;
 
               return (
-                <tr key={participante.id}>
-                  <td>{participante.nome}</td>
-                  <td>{nomeDoGrupo(participante.grupoId)}</td>
+                <tr key={convocado.participanteId}>
+                  <td>{convocado.nome}</td>
+                  <td>{convocado.rota}</td>
+                  <td>{nomeDoGrupo(convocado.grupoId)}</td>
                   <td>{pago ? 'Pago' : 'Não pago'}</td>
                   <td className="acoes">
                     {pago ? (
                       <button
                         type="button"
                         disabled={processando}
-                        onClick={() => void desmarcar(participante.id)}
+                        onClick={() => void desmarcar(convocado.participanteId)}
                       >
                         Desmarcar
                       </button>
@@ -196,7 +191,7 @@ export default function PagamentosPage() {
                       <button
                         type="button"
                         disabled={processando}
-                        onClick={() => void marcar(participante.id)}
+                        onClick={() => void marcar(convocado.participanteId)}
                       >
                         Marcar pago
                       </button>

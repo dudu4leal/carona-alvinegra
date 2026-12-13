@@ -2,6 +2,7 @@ using CaronaAlvinegra.Application.Interfaces;
 using CaronaAlvinegra.Application.Services;
 using CaronaAlvinegra.Domain.Entities;
 using CaronaAlvinegra.Domain.Enums;
+using CaronaAlvinegra.Domain.Exceptions;
 
 namespace CaronaAlvinegra.Domain.Tests;
 
@@ -87,16 +88,42 @@ public class PagamentoServiceTests
         public Task SaveChangesAsync() => Task.CompletedTask;
     }
 
+    private sealed class FakeParticipanteJogoRepository : IParticipanteJogoRepository
+    {
+        public bool Convocado { get; set; } = true;
+
+        public Task<List<Guid>> GetParticipanteIdsAsync(Guid jogoId) =>
+            Task.FromResult(new List<Guid>());
+
+        public Task<bool> ExistsAsync(Guid jogoId, Guid participanteId) =>
+            Task.FromResult(Convocado);
+
+        public Task<ParticipanteJogo?> GetAsync(Guid jogoId, Guid participanteId) =>
+            Task.FromResult<ParticipanteJogo?>(null);
+
+        public Task AddAsync(ParticipanteJogo item) => Task.CompletedTask;
+
+        public void Remove(ParticipanteJogo item) { }
+
+        public Task SaveChangesAsync() => Task.CompletedTask;
+    }
+
     private static (
         PagamentoService Service,
         FakePagamentoRepository Pagamentos,
         FakeJogoRepository Jogos,
-        FakeParticipanteRepository Participantes) CriarServico()
+        FakeParticipanteRepository Participantes) CriarServico(bool convocado = true)
     {
         var pagamentos = new FakePagamentoRepository();
         var jogos = new FakeJogoRepository();
         var participantes = new FakeParticipanteRepository();
-        return (new PagamentoService(pagamentos, jogos, participantes), pagamentos, jogos, participantes);
+        var convocacoes = new FakeParticipanteJogoRepository { Convocado = convocado };
+
+        return (
+            new PagamentoService(pagamentos, jogos, participantes, convocacoes),
+            pagamentos,
+            jogos,
+            participantes);
     }
 
     private static Jogo CriarJogo(FakeJogoRepository jogos, DateTime momento)
@@ -226,5 +253,19 @@ public class PagamentoServiceTests
         var (service, _, _, _) = CriarServico();
 
         Assert.Null(await service.DesmarcarPagoAsync(Guid.NewGuid(), Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task MarcarPagoAsync_NaoConvocado_LancaDomainException()
+    {
+        var (service, pagamentos, jogos, participantes) = CriarServico(convocado: false);
+        var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
+        var participante = CriarParticipante(participantes);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.MarcarPagoAsync(jogo.Id, participante.Id));
+
+        Assert.Contains("convocado", ex.Message);
+        Assert.Empty(pagamentos.Pagamentos);
     }
 }

@@ -1,6 +1,8 @@
 import axios from 'axios';
 import type {
   Alocacao,
+  Convocado,
+  ConvocarParticipantesRequest,
   CriarSpinRequest,
   CriarVanRequest,
   DefinirResponsavelVanRequest,
@@ -130,4 +132,28 @@ export function moverParticipantes(
   return api
     .post<Alocacao[]>(`/api/jogos/${jogoId}/alocacao/mover`, body)
     .then((response) => response.data);
+}
+
+export function obterConvocados(jogoId: string): Promise<Convocado[]> {
+  return api
+    .get<Convocado[]>(`/api/jogos/${jogoId}/participantes`)
+    .then((response) => response.data);
+}
+
+export function convocarParticipantes(
+  jogoId: string,
+  body: ConvocarParticipantesRequest,
+): Promise<Convocado[]> {
+  return api
+    .post<Convocado[]>(`/api/jogos/${jogoId}/participantes`, body)
+    .then((response) => response.data);
+}
+
+export function desconvocarParticipante(
+  jogoId: string,
+  participanteId: string,
+): Promise<void> {
+  return api
+    .delete(`/api/jogos/${jogoId}/participantes/${participanteId}`)
+    .then(() => undefined);
 }

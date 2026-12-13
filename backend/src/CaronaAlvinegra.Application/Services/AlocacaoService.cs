@@ -17,6 +17,7 @@ public class AlocacaoService
     private readonly IJogoRepository _jogos;
     private readonly IAlocacaoRepository _alocacoes;
     private readonly IListaEsperaRepository _listasEspera;
+    private readonly IParticipanteJogoRepository _convocacoes;
     private readonly Alocador _alocador;
 
     public AlocacaoService(
@@ -26,6 +27,7 @@ public class AlocacaoService
         IJogoRepository jogos,
         IAlocacaoRepository alocacoes,
         IListaEsperaRepository listasEspera,
+        IParticipanteJogoRepository convocacoes,
         Alocador alocador)
     {
         _grupos = grupos;
@@ -34,6 +36,7 @@ public class AlocacaoService
         _jogos = jogos;
         _alocacoes = alocacoes;
         _listasEspera = listasEspera;
+        _convocacoes = convocacoes;
         _alocador = alocador;
     }
 
@@ -42,7 +45,7 @@ public class AlocacaoService
         if (await _jogos.GetByIdAsync(jogoId) is null)
             return null;
 
-        var unidades = await ConstruirUnidadesAsync();
+        var unidades = await ConstruirUnidadesAsync(jogoId);
         var pagantes = await ObterPagantesAsync(jogoId);
         var (confirmadosPorRota, pendentesPorRota) = Classificar(unidades, pagantes);
 
@@ -72,7 +75,7 @@ public class AlocacaoService
         if (await _jogos.GetByIdAsync(jogoId) is null)
             return null;
 
-        var unidades = await ConstruirUnidadesAsync();
+        var unidades = await ConstruirUnidadesAsync(jogoId);
         var pagantes = await ObterPagantesAsync(jogoId);
         var (_, pendentesPorRota) = Classificar(unidades, pagantes);
 
@@ -90,7 +93,7 @@ public class AlocacaoService
         if (await _jogos.GetByIdAsync(jogoId) is null)
             return null;
 
-        var unidades = await ConstruirUnidadesAsync();
+        var unidades = await ConstruirUnidadesAsync(jogoId);
         var pagantes = await ObterPagantesAsync(jogoId);
 
         var resumos = new List<RotaResumoResponse>();
@@ -293,21 +296,25 @@ public class AlocacaoService
         return ParaResponse(van);
     }
 
-    private async Task<List<UnidadeAlocacao>> ConstruirUnidadesAsync()
+    private async Task<List<UnidadeAlocacao>> ConstruirUnidadesAsync(Guid jogoId)
     {
+        var convocados = (await _convocacoes.GetParticipanteIdsAsync(jogoId)).ToHashSet();
         var grupos = await _grupos.GetAllAsync();
         var participantes = await _participantes.GetAllAsync();
 
         var unidades = grupos
-            .Where(g => g.Participantes.Count > 0)
             .Select(g => new UnidadeAlocacao(
                 g.Id,
-                g.Participantes.Select(p => p.Id).ToList(),
+                g.Participantes
+                    .Where(p => convocados.Contains(p.Id))
+                    .Select(p => p.Id)
+                    .ToList(),
                 g.Rota))
+            .Where(u => u.Tamanho > 0)
             .ToList();
 
         unidades.AddRange(participantes
-            .Where(p => p.GrupoId is null)
+            .Where(p => p.GrupoId is null && convocados.Contains(p.Id))
             .Select(p => new UnidadeAlocacao(null, new[] { p.Id }, p.Rota)));
 
         return unidades;

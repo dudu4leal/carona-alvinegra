@@ -1,6 +1,7 @@
 using CaronaAlvinegra.Application.Dtos;
 using CaronaAlvinegra.Application.Interfaces;
 using CaronaAlvinegra.Domain.Entities;
+using CaronaAlvinegra.Domain.Exceptions;
 
 namespace CaronaAlvinegra.Application.Services;
 
@@ -9,6 +10,7 @@ public class PagamentoService
     private readonly IPagamentoRepository _pagamentos;
     private readonly IJogoRepository _jogos;
     private readonly IParticipanteRepository _participantes;
+    private readonly IParticipanteJogoRepository _convocacoes;
 
     // Horário de Brasília (UTC-3, sem horário de verão desde 2019).
     private static readonly TimeSpan FusoBrasilia = TimeSpan.FromHours(-3);
@@ -16,11 +18,13 @@ public class PagamentoService
     public PagamentoService(
         IPagamentoRepository pagamentos,
         IJogoRepository jogos,
-        IParticipanteRepository participantes)
+        IParticipanteRepository participantes,
+        IParticipanteJogoRepository convocacoes)
     {
         _pagamentos = pagamentos;
         _jogos = jogos;
         _participantes = participantes;
+        _convocacoes = convocacoes;
     }
 
     public async Task<PagamentoResponse?> MarcarPagoAsync(Guid jogoId, Guid participanteId)
@@ -30,6 +34,9 @@ public class PagamentoService
 
         if (await _participantes.GetByIdAsync(participanteId) is null)
             return null;
+
+        if (!await _convocacoes.ExistsAsync(jogoId, participanteId))
+            throw new DomainException("Participante não está convocado para este jogo.");
 
         var pagamento = await _pagamentos.GetByParticipanteJogoAsync(participanteId, jogoId);
 
