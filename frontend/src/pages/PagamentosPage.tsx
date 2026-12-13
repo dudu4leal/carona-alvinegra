@@ -1,3 +1,4 @@
+import CabecalhoPagina from '../components/CabecalhoPagina';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, apiErrorMessage, obterConvocados } from '../api/client';
 import type { Convocado, DesmarcarPagamento, Grupo, Jogo, Pagamento } from '../types';
@@ -131,7 +132,7 @@ export default function PagamentosPage() {
 
   return (
     <section>
-      <h1>Pagamentos</h1>
+      <CabecalhoPagina titulo="Pagamentos" subtitulo="Marque quem já pagou entre os convocados." />
 
       {erro && <p className="erro">{erro}</p>}
 
@@ -177,7 +178,7 @@ export default function PagamentosPage() {
                   <td>{convocado.nome}</td>
                   <td>{convocado.rota}</td>
                   <td>{nomeDoGrupo(convocado.grupoId)}</td>
-                  <td>{pago ? 'Pago' : 'Não pago'}</td>
+                  <td><span className={pago ? 'selo selo-pago' : 'selo selo-nao-pago'}>{pago ? 'Pago' : 'Não pago'}</span></td>
                   <td className="acoes">
                     {pago ? (
                       <button

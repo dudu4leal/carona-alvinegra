@@ -1,3 +1,4 @@
+import CabecalhoPagina from '../components/CabecalhoPagina';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import axios from 'axios';
@@ -493,7 +494,7 @@ export default function AlocacaoPage() {
 
   return (
     <section>
-      <h1>Alocação</h1>
+      <CabecalhoPagina titulo="Alocação" subtitulo="Distribua os convocados em vans e spins." />
 
       {erro && <p className="erro">{erro}</p>}
 

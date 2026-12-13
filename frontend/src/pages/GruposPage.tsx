@@ -1,3 +1,4 @@
+import CabecalhoPagina from '../components/CabecalhoPagina';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -102,7 +103,7 @@ export default function GruposPage() {
 
   return (
     <section>
-      <h1>Grupos</h1>
+      <CabecalhoPagina titulo="Grupos" subtitulo="Grupos de torcedores organizados por rota." />
 
       {erro && <p className="erro">{erro}</p>}
 
@@ -168,7 +169,7 @@ export default function GruposPage() {
             {ordenados.map((grupo) => (
               <tr key={grupo.id}>
                 <td>{grupo.nome}</td>
-                <td>{grupo.rota}</td>
+                <td><span className="selo selo-rota">{grupo.rota}</span></td>
                 <td>{grupo.participantes.length}</td>
                 <td className="acoes">
                   <button type="button" onClick={() => navigate(`/grupos/${grupo.id}`)}>

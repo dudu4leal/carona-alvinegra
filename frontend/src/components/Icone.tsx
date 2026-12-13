@@ -1,0 +1,61 @@
+import type { SVGProps } from 'react';
+
+export type NomeIcone =
+  | 'grupos'
+  | 'participantes'
+  | 'jogos'
+  | 'pagamentos'
+  | 'alocacao'
+  | 'lista'
+  | 'sair'
+  | 'estrela'
+  | 'voltar'
+  | 'editar'
+  | 'excluir'
+  | 'vans';
+
+const CAMINHOS: Record<NomeIcone, string> = {
+  grupos:
+    'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+  participantes:
+    'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+  jogos:
+    'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
+  pagamentos:
+    'M2 7h20v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7ZM2 7l3-3h14l3 3M2 12h20',
+  alocacao:
+    'M3 17h18M4 17V9a2 2 0 0 1 2-2h9l4 4v6M7 7V5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2M7 17v2M17 17v2M7 12h4',
+  lista:
+    'M9 5h11M9 12h11M9 19h11M4 5h.01M4 12h.01M4 19h.01',
+  sair: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  estrela:
+    'M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5L2.6 9.3l6.5-.9L12 2.5Z',
+  voltar: 'M19 12H5M12 19l-7-7 7-7',
+  editar: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5Z',
+  excluir: 'M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6',
+  vans: 'M3 17h18M4 17V9a2 2 0 0 1 2-2h9l4 4v6M7 17v2M17 17v2M7 12h4M15 10v4',
+};
+
+interface Props extends Omit<SVGProps<SVGSVGElement>, 'name'> {
+  nome: NomeIcone;
+  tamanho?: number;
+}
+
+export default function Icone({ nome, tamanho = 18, ...rest }: Props) {
+  return (
+    <svg
+      width={tamanho}
+      height={tamanho}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...rest}
+    >
+      <path d={CAMINHOS[nome]} />
+    </svg>
+  );
+}

@@ -1,3 +1,4 @@
+import CabecalhoPagina from '../components/CabecalhoPagina';
 import { useCallback, useEffect, useState } from 'react';
 import { api, apiErrorMessage } from '../api/client';
 import type { Jogo, ListaOficial } from '../types';
@@ -60,7 +61,7 @@ export default function ListaPage() {
 
   return (
     <section>
-      <h1>Lista oficial</h1>
+      <CabecalhoPagina titulo="Lista oficial" subtitulo="Pronta para copiar e colar no WhatsApp." />
 
       {erro && <p className="erro">{erro}</p>}
 

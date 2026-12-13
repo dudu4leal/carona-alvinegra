@@ -33,6 +33,7 @@
 | 120 | alocacao-manual | implemented | V8 |
 | 130 | listas-ordenacao-e-edicao | implemented | V1 |
 | 140 | convocacao-jogo | implemented | V1, V2 |
+| 150 | design-system-ui | implemented | V6 |
 
 ---
 
@@ -53,4 +54,5 @@
                     └─> 120 (alocacao-manual)       [depende de 20, 40, 70, 80, 90, 110; supersede partes de 20/40/70/80/90]
                           └─> 130 (listas-ordenacao-e-edicao) [depende de 40, 90; supersede a edição inline de 40/90]
                                 └─> 140 (convocacao-jogo)     [depende de 50, 60, 70, 90, 130; supersede o escopo de pagamentos/alocação de 60/70]
+                                      └─> 150 (design-system-ui) [depende de 90, 130, 140; supersede o estilo visual de 90/130/140]
 ```
