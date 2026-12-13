@@ -29,6 +29,7 @@ public class AlocacaoServiceTests
         var c = new CenarioAlocacao();
         var jogo = c.CriarJogo();
         var grupo = c.CriarGrupo(2);
+        c.Convocar(jogo, grupo);
         c.Pagar(jogo, new[] { grupo.Participantes.First().Id });
 
         var resultado = await c.Service.AlocarJogoAsync(jogo.Id);
@@ -144,7 +145,8 @@ public class AlocacaoServiceTests
     {
         var c = new CenarioAlocacao();
         var jogo = c.CriarJogo();
-        c.CriarGrupo(2);
+        var grupo = c.CriarGrupo(2);
+        c.Convocar(jogo, grupo);
 
         var resumo = await c.Service.ObterResumoAsync(jogo.Id);
 
@@ -213,5 +215,49 @@ public class AlocacaoServiceTests
         var c = new CenarioAlocacao();
 
         Assert.Null(await c.Service.ObterResumoAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task AlocarJogoAsync_ParticipanteNaoConvocado_NaoEntraNaAlocacao()
+    {
+        var c = new CenarioAlocacao();
+        var jogo = c.CriarJogo();
+        var convocado = c.CriarGrupo(3);
+        var fora = c.CriarGrupo(3);
+        c.Convocar(jogo, convocado);
+        c.Pagar(jogo, convocado);
+
+        // Pago, mas fora da convocação: não pode entrar na alocação.
+        var pagamentoFora = new Pagamento(fora.Participantes.First().Id, jogo.Id);
+        pagamentoFora.MarcarPago();
+        c.Pagamentos.Pagamentos.Add(pagamentoFora);
+
+        var resultado = await c.Service.AlocarJogoAsync(jogo.Id);
+
+        Assert.NotNull(resultado);
+        var alocacao = Assert.Single(resultado!);
+        Assert.NotNull(alocacao.Spin);
+        Assert.Equal(3, alocacao.Spin!.Ocupacao);
+        Assert.DoesNotContain(
+            alocacao.Spin.ParticipanteIds,
+            id => fora.Participantes.Any(p => p.Id == id));
+    }
+
+    [Fact]
+    public async Task AlocarJogoAsync_GrupoParcialmenteConvocado_ViraUnidadeMenor()
+    {
+        var c = new CenarioAlocacao();
+        var jogo = c.CriarJogo();
+        var grupo = c.CriarGrupo(3);
+        var convocados = grupo.Participantes.Take(2).ToList();
+        c.Convocar(jogo, convocados.Select(p => p.Id));
+        c.Pagar(jogo, convocados.Select(p => p.Id));
+
+        var resultado = await c.Service.AlocarJogoAsync(jogo.Id);
+
+        Assert.NotNull(resultado);
+        var alocacao = Assert.Single(resultado!);
+        Assert.NotNull(alocacao.Spin);
+        Assert.Equal(2, alocacao.Spin!.Ocupacao);
     }
 }

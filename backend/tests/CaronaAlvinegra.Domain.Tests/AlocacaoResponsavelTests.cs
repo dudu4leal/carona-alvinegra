@@ -146,6 +146,7 @@ public class AlocacaoResponsavelTests
             new FakeJogoRepository(),
             alocacoes,
             new FakeListaEsperaRepository(),
+            new FakeParticipanteJogoRepository(),
             new Alocador());
 
         return (service, alocacoes, grupos, participantes);

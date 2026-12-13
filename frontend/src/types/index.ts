@@ -119,3 +119,15 @@ export interface CriarVanRequest {
 export interface CriarSpinRequest {
   rota: Rota;
 }
+
+export interface Convocado {
+  participanteId: string;
+  nome: string;
+  rota: Rota;
+  grupoId: string | null;
+  pago: boolean;
+}
+
+export interface ConvocarParticipantesRequest {
+  participanteIds: string[];
+}

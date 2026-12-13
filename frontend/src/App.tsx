@@ -8,6 +8,9 @@ import GrupoFormPage from './pages/GrupoFormPage';
 import ParticipantesPage from './pages/ParticipantesPage';
 import ParticipanteFormPage from './pages/ParticipanteFormPage';
 import JogosPage from './pages/JogosPage';
+import JogoFormPage from './pages/JogoFormPage';
+import JogoParticipantesPage from './pages/JogoParticipantesPage';
+import JogoVansPage from './pages/JogoVansPage';
 import PagamentosPage from './pages/PagamentosPage';
 import AlocacaoPage from './pages/AlocacaoPage';
 import ListaPage from './pages/ListaPage';
@@ -36,6 +39,9 @@ export default function App() {
         <Route path="/participantes" element={<ParticipantesPage />} />
         <Route path="/participantes/:id" element={<ParticipanteFormPage />} />
         <Route path="/jogos" element={<JogosPage />} />
+        <Route path="/jogos/:id" element={<JogoFormPage />} />
+        <Route path="/jogos/:id/participantes" element={<JogoParticipantesPage />} />
+        <Route path="/jogos/:id/vans" element={<JogoVansPage />} />
         <Route path="/pagamentos" element={<PagamentosPage />} />
         <Route path="/alocacao" element={<AlocacaoPage />} />
         <Route path="/lista" element={<ListaPage />} />

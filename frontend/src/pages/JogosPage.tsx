@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, apiErrorMessage } from '../api/client';
 import type { Jogo, JogoRequest } from '../types';
 
 export default function JogosPage() {
+  const navigate = useNavigate();
   const [jogos, setJogos] = useState<Jogo[]>([]);
   const [competicaoCodigo, setCompeticaoCodigo] = useState('');
   const [adversario, setAdversario] = useState('');
   const [data, setData] = useState('');
   const [horarioSaida, setHorarioSaida] = useState('');
   const [pontoEmbarque, setPontoEmbarque] = useState('');
-  const [editandoId, setEditandoId] = useState<string | null>(null);
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
 
@@ -38,16 +39,6 @@ export default function JogosPage() {
     setData('');
     setHorarioSaida('');
     setPontoEmbarque('');
-    setEditandoId(null);
-  }
-
-  function editar(jogo: Jogo) {
-    setEditandoId(jogo.id);
-    setCompeticaoCodigo(jogo.competicaoCodigo);
-    setAdversario(jogo.adversario);
-    setData(jogo.data.slice(0, 10));
-    setHorarioSaida(jogo.horarioSaida.slice(0, 5));
-    setPontoEmbarque(jogo.pontoEmbarque);
   }
 
   function formatarData(valor: string): string {
@@ -67,12 +58,7 @@ export default function JogosPage() {
     };
 
     try {
-      if (editandoId) {
-        await api.put(`/api/jogos/${editandoId}`, payload);
-      } else {
-        await api.post('/api/jogos', payload);
-      }
-
+      await api.post('/api/jogos', payload);
       limpar();
       await carregar();
     } catch (error) {
@@ -80,9 +66,15 @@ export default function JogosPage() {
     }
   }
 
-  async function excluir(id: string) {
+  async function excluir(jogo: Jogo) {
+    const rotulo = `${jogo.competicaoCodigo} — ${jogo.adversario}`;
+
+    if (!window.confirm(`Excluir "${rotulo}"? Esta ação não pode ser desfeita.`)) {
+      return;
+    }
+
     try {
-      await api.delete(`/api/jogos/${id}`);
+      await api.delete(`/api/jogos/${jogo.id}`);
       await carregar();
     } catch (error) {
       setErro(apiErrorMessage(error));
@@ -136,10 +128,7 @@ export default function JogosPage() {
         </label>
 
         <div className="acoes">
-          <button type="submit">{editandoId ? 'Salvar' : 'Criar'}</button>
-          {editandoId && (
-            <button type="button" onClick={limpar}>Cancelar</button>
-          )}
+          <button type="submit">Criar</button>
         </div>
       </form>
 
@@ -172,8 +161,23 @@ export default function JogosPage() {
                 <td>{jogo.horarioSaida.slice(0, 5)}</td>
                 <td>{jogo.pontoEmbarque}</td>
                 <td className="acoes">
-                  <button type="button" onClick={() => editar(jogo)}>Editar</button>
-                  <button type="button" className="perigo" onClick={() => void excluir(jogo.id)}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/jogos/${jogo.id}/participantes`)}
+                  >
+                    Participantes
+                  </button>
+                  <button type="button" onClick={() => navigate(`/jogos/${jogo.id}/vans`)}>
+                    Ver vans
+                  </button>
+                  <button type="button" onClick={() => navigate(`/jogos/${jogo.id}`)}>
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    className="perigo"
+                    onClick={() => void excluir(jogo)}
+                  >
                     Excluir
                   </button>
                 </td>
