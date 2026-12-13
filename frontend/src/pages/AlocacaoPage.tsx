@@ -1,5 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import axios from 'axios';
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 import {
   alocarJogo,
   api,
@@ -33,9 +45,22 @@ interface RascunhoVan {
   responsavelId: string;
 }
 
-interface Destino {
-  value: string;
-  label: string;
+interface DestinoData {
+  rota: Rota;
+  tipo: 'fora' | 'van' | 'spin';
+  ocupacao: number;
+  capacidade: number;
+}
+
+interface ArrastoAtivo {
+  participanteId: string;
+  rota: Rota;
+  containerId: string;
+}
+
+interface OrigemData {
+  rota: Rota;
+  containerId: string;
 }
 
 function montarRascunhos(alocacoes: Alocacao[]): Record<string, RascunhoVan> {
@@ -53,6 +78,86 @@ function montarRascunhos(alocacoes: Alocacao[]): Record<string, RascunhoVan> {
   return rascunhos;
 }
 
+function PessoaArrastavel({
+  id,
+  rota,
+  containerId,
+  disabled,
+  children,
+}: {
+  id: string;
+  rota: Rota;
+  containerId: string;
+  disabled: boolean;
+  children: ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id,
+    disabled,
+    data: { rota, containerId } satisfies OrigemData,
+  });
+
+  const style = transform
+    ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`, zIndex: 5 }
+    : undefined;
+
+  const classes = ['pessoa'];
+
+  if (isDragging) {
+    classes.push('arrastando');
+  }
+
+  if (disabled) {
+    classes.push('bloqueada');
+  }
+
+  return (
+    <li ref={setNodeRef} style={style} className={classes.join(' ')} {...listeners} {...attributes}>
+      {children}
+    </li>
+  );
+}
+
+function Coluna({
+  id,
+  dados,
+  arrasto,
+  children,
+}: {
+  id: string;
+  dados: DestinoData;
+  arrasto: ArrastoAtivo | null;
+  children: ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id, data: dados });
+  const ehOrigem = arrasto?.containerId === id;
+  const valido =
+    arrasto !== null &&
+    !ehOrigem &&
+    arrasto.rota === dados.rota &&
+    (dados.tipo === 'fora' || dados.ocupacao < dados.capacidade);
+
+  const classes = ['coluna'];
+
+  if (arrasto && !ehOrigem) {
+    classes.push(valido ? 'alvo-disponivel' : 'alvo-bloqueado');
+  }
+
+  if (arrasto && isOver && valido) {
+    classes.push('alvo-valido');
+  }
+
+  if (arrasto && isOver && !valido) {
+    classes.push('alvo-invalido');
+  }
+
+  return (
+    <div ref={setNodeRef} className={classes.join(' ')}>
+      {children}
+    </div>
+  );
+}
+
 export default function AlocacaoPage() {
   const [jogos, setJogos] = useState<Jogo[]>([]);
   const [participantes, setParticipantes] = useState<Participante[]>([]);
@@ -61,11 +166,17 @@ export default function AlocacaoPage() {
   const [alocacoes, setAlocacoes] = useState<Alocacao[]>([]);
   const [resumo, setResumo] = useState<RotaResumo[]>([]);
   const [rascunhos, setRascunhos] = useState<Record<string, RascunhoVan>>({});
+  const [arrasto, setArrasto] = useState<ArrastoAtivo | null>(null);
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [processando, setProcessando] = useState(false);
   const [rotaAcao, setRotaAcao] = useState<Rota>('Quitandinha');
   const sequencia = useRef(0);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor),
+  );
 
   const carregarBase = useCallback(async () => {
     setCarregando(true);
@@ -159,10 +270,6 @@ export default function AlocacaoPage() {
     [alocacoes, resumo],
   );
 
-  function nomeDoParticipante(id: string): string {
-    return participantePorId.get(id)?.nome ?? '(participante removido)';
-  }
-
   function rotuloDoParticipante(id: string): string {
     const participante = participantePorId.get(id);
     const grupo = participante?.grupoId ? grupoPorId.get(participante.grupoId) : undefined;
@@ -182,9 +289,9 @@ export default function AlocacaoPage() {
     return resumo.find((item) => item.rota === rota);
   }
 
-  function destinos(rota: Rota): Destino[] {
+  function destinos(rota: Rota): { value: string; label: string }[] {
     const alocacao = alocacaoDaRota(rota);
-    const opcoes: Destino[] = [{ value: 'fora', label: 'Não alocado' }];
+    const opcoes = [{ value: 'fora', label: 'Não alocado' }];
 
     alocacao?.vans.forEach((van, indice) => {
       opcoes.push({ value: `van:${van.id}`, label: `Van ${indice + 1}` });
@@ -230,31 +337,90 @@ export default function AlocacaoPage() {
     }
   }
 
-  function mover(participanteIds: string[], destino: string) {
-    if (!destino || participanteIds.length === 0) {
+  function moverPara(
+    participanteIds: string[],
+    tipo: 'fora' | 'van' | 'spin',
+    destinoId: string | null,
+  ) {
+    if (participanteIds.length === 0) {
       return;
     }
 
-    const [tipo, destinoId] = destino.split(':');
-
-    if (tipo === 'fora') {
-      void executar(() =>
-        moverParticipantes(jogoId, {
-          participanteIds,
-          destino: 'Fora',
-          destinoId: null,
-        }),
-      );
-      return;
-    }
+    setErro('');
 
     void executar(() =>
       moverParticipantes(jogoId, {
         participanteIds,
-        destino: tipo === 'spin' ? 'Spin' : 'Van',
-        destinoId: destinoId ?? null,
+        destino: tipo === 'fora' ? 'Fora' : tipo === 'spin' ? 'Spin' : 'Van',
+        destinoId,
       }),
     );
+  }
+
+  function moverPorSeletor(participanteIds: string[], valor: string) {
+    if (!valor) {
+      return;
+    }
+
+    const [tipo, destinoId] = valor.split(':');
+
+    moverPara(
+      participanteIds,
+      tipo === 'spin' ? 'spin' : tipo === 'van' ? 'van' : 'fora',
+      destinoId ?? null,
+    );
+  }
+
+  function aoIniciarArrasto(event: DragStartEvent) {
+    const dados = event.active.data.current as OrigemData | undefined;
+
+    if (!dados) {
+      return;
+    }
+
+    setArrasto({
+      participanteId: String(event.active.id),
+      rota: dados.rota,
+      containerId: dados.containerId,
+    });
+    setErro('');
+  }
+
+  function aoTerminarArrasto(event: DragEndEvent) {
+    const ativo = event.active.data.current as OrigemData | undefined;
+    setArrasto(null);
+
+    if (!ativo || !event.over) {
+      return;
+    }
+
+    if (event.over.id === ativo.containerId) {
+      return;
+    }
+
+    const destino = event.over.data.current as DestinoData | undefined;
+
+    if (!destino) {
+      return;
+    }
+
+    if (destino.rota !== ativo.rota) {
+      setErro('Participante de outra rota.');
+      return;
+    }
+
+    if (destino.tipo !== 'fora' && destino.ocupacao >= destino.capacidade) {
+      setErro(
+        destino.tipo === 'van'
+          ? `Van lotada: capacidade ${CAPACIDADE_VAN}.`
+          : `Spin lotada: capacidade ${CAPACIDADE_SPIN}.`,
+      );
+      return;
+    }
+
+    const destinoId = destino.tipo === 'fora' ? null : (String(event.over.id).split(':')[1] ?? null);
+
+    moverPara([String(event.active.id)], destino.tipo, destinoId);
   }
 
   function alocar() {
@@ -325,26 +491,6 @@ export default function AlocacaoPage() {
     );
   }
 
-  function renderizarDestino(rota: Rota, participanteId: string, origem: string) {
-    return (
-      <select
-        value=""
-        disabled={processando}
-        onChange={(event) => mover([participanteId], event.target.value)}
-        aria-label={`Mover ${nomeDoParticipante(participanteId)}`}
-      >
-        <option value="">Mover para…</option>
-        {destinos(rota)
-          .filter((destino) => destino.value !== origem)
-          .map((destino) => (
-            <option key={destino.value} value={destino.value}>
-              {destino.label}
-            </option>
-          ))}
-      </select>
-    );
-  }
-
   return (
     <section>
       <h1>Alocação</h1>
@@ -400,199 +546,269 @@ export default function AlocacaoPage() {
       ) : rotasComDados.length === 0 ? (
         <p>Nenhuma alocação e nenhum participante. Cadastre participantes ou clique em &quot;Alocar&quot;.</p>
       ) : (
-        rotasComDados.map((rota) => {
-          const alocacao = alocacaoDaRota(rota);
-          const dadosRota = resumoDaRota(rota);
-          const escalados = alocacao?.participantesEscalados ?? [];
-          const pendentes = alocacao?.participantesPendentes ?? [];
-          const escaladosPorGrupo = new Map<string, string[]>();
+        <DndContext
+          sensors={sensors}
+          collisionDetection={pointerWithin}
+          onDragStart={aoIniciarArrasto}
+          onDragEnd={aoTerminarArrasto}
+          onDragCancel={() => setArrasto(null)}
+        >
+          {rotasComDados.map((rota) => {
+            const alocacao = alocacaoDaRota(rota);
+            const dadosRota = resumoDaRota(rota);
+            const escalados = alocacao?.participantesEscalados ?? [];
+            const pendentes = alocacao?.participantesPendentes ?? [];
+            const escaladosPorGrupo = new Map<string, string[]>();
 
-          for (const participanteId of escalados) {
-            const grupoId = participantePorId.get(participanteId)?.grupoId;
+            for (const participanteId of escalados) {
+              const grupoId = participantePorId.get(participanteId)?.grupoId;
 
-            if (!grupoId) {
-              continue;
+              if (!grupoId) {
+                continue;
+              }
+
+              const atuais = escaladosPorGrupo.get(grupoId) ?? [];
+              atuais.push(participanteId);
+              escaladosPorGrupo.set(grupoId, atuais);
             }
 
-            const atuais = escaladosPorGrupo.get(grupoId) ?? [];
-            atuais.push(participanteId);
-            escaladosPorGrupo.set(grupoId, atuais);
-          }
+            return (
+              <article key={rota} className="cartao">
+                <h2>Rota {rota}</h2>
 
-          return (
-            <article key={rota} className="cartao">
-              <h2>Rota {rota}</h2>
-
-              {dadosRota ? (
-                <>
-                  <p className={dadosRota.vanPossivel ? 'aviso' : 'erro'}>{dadosRota.mensagem}</p>
-                  <p>
-                    Confirmados {dadosRota.confirmados} · Pendentes {dadosRota.pendentes} · Faltam{' '}
-                    {dadosRota.faltamParaVan} para van
-                  </p>
-                </>
-              ) : (
-                <p>Sem participantes nesta rota.</p>
-              )}
-
-              {alocacao && alocacao.vans.length > 0 ? (
-                alocacao.vans.map((van, indice) => {
-                  const rascunho = rascunhos[van.id] ?? {
-                    motorista: van.motorista,
-                    responsavelId:
-                      van.responsavelId === SEM_RESPONSAVEL ? '' : van.responsavelId,
-                  };
-
-                  return (
-                    <div key={van.id} className="bloco">
-                      <h3>
-                        Van {indice + 1} ({rota}) — {van.ocupacao}/{CAPACIDADE_VAN}
-                      </h3>
-
-                      <ol>
-                        {van.participanteIds.map((participanteId, posicao) => (
-                          <li key={participanteId}>
-                            {posicao + 1}. {rotuloDoParticipante(participanteId)}
-                            {participanteId === van.responsavelId ? ' (Resp)' : ''}{' '}
-                            {renderizarDestino(rota, participanteId, `van:${van.id}`)}
-                          </li>
-                        ))}
-                      </ol>
-
-                      <div className="formulario">
-                        <label>
-                          Motorista
-                          <input
-                            value={rascunho.motorista}
-                            onChange={(event) =>
-                              atualizarRascunho(van, 'motorista', event.target.value)
-                            }
-                            maxLength={100}
-                          />
-                        </label>
-
-                        <label>
-                          Responsável
-                          <select
-                            value={rascunho.responsavelId}
-                            onChange={(event) =>
-                              atualizarRascunho(van, 'responsavelId', event.target.value)
-                            }
-                          >
-                            <option value="">— sem responsável —</option>
-                            {van.participanteIds.map((participanteId) => (
-                              <option key={participanteId} value={participanteId}>
-                                {rotuloDoParticipante(participanteId)}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-
-                        <button
-                          type="button"
-                          onClick={() => salvarResponsavel(van)}
-                          disabled={processando}
-                        >
-                          Salvar
-                        </button>
-
-                        <button
-                          type="button"
-                          className="perigo"
-                          onClick={() => excluirVan(van)}
-                          disabled={processando}
-                        >
-                          Remover van
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <p>Nenhuma van nesta rota.</p>
-              )}
-
-              {alocacao?.spin && (
-                <div className="bloco">
-                  <h3>
-                    Spin ({rota}) — {alocacao.spin.ocupacao}/{CAPACIDADE_SPIN}
-                  </h3>
-
-                  <ol>
-                    {alocacao.spin.participanteIds.map((participanteId, posicao) => (
-                      <li key={participanteId}>
-                        {posicao + 1}. {rotuloDoParticipante(participanteId)}{' '}
-                        {renderizarDestino(rota, participanteId, `spin:${alocacao.spin!.id}`)}
-                      </li>
-                    ))}
-                  </ol>
-
-                  <button
-                    type="button"
-                    className="perigo"
-                    onClick={() => excluirSpin(alocacao.spin!.id)}
-                    disabled={processando}
-                  >
-                    Remover spin
-                  </button>
-                </div>
-              )}
-
-              <h3>Não alocados</h3>
-
-              {escalados.length === 0 && pendentes.length === 0 && (
-                <p>Ninguém de fora.</p>
-              )}
-
-              {escalados.length > 0 && (
-                <div className="bloco">
-                  <h4>Confirmados sem vaga ({escalados.length})</h4>
-                  <ul>
-                    {escalados.map((participanteId) => (
-                      <li key={participanteId}>
-                        {rotuloDoParticipante(participanteId)} — escalado{' '}
-                        {renderizarDestino(rota, participanteId, 'fora')}
-                      </li>
-                    ))}
-                  </ul>
-
-                  {[...escaladosPorGrupo.entries()].map(([grupoId, ids]) => (
-                    <p key={grupoId}>
-                      Mover grupo {grupoPorId.get(grupoId)?.nome ?? '(grupo removido)'} inteiro:{' '}
-                      <select
-                        value=""
-                        disabled={processando}
-                        onChange={(event) => mover(ids, event.target.value)}
-                      >
-                        <option value="">Mover para…</option>
-                        {destinos(rota)
-                          .filter((destino) => destino.value !== 'fora')
-                          .map((destino) => (
-                            <option key={destino.value} value={destino.value}>
-                              {destino.label}
-                            </option>
-                          ))}
-                      </select>
+                {dadosRota ? (
+                  <>
+                    <p className={dadosRota.vanPossivel ? 'aviso' : 'erro'}>
+                      {dadosRota.mensagem}
                     </p>
-                  ))}
-                </div>
-              )}
+                    <p>
+                      Confirmados {dadosRota.confirmados} · Pendentes {dadosRota.pendentes} ·
+                      Faltam {dadosRota.faltamParaVan} para van
+                    </p>
+                  </>
+                ) : (
+                  <p>Sem participantes nesta rota.</p>
+                )}
 
-              {pendentes.length > 0 && (
-                <div className="bloco">
-                  <h4>Pendentes de pagamento ({pendentes.length})</h4>
-                  <ul>
-                    {pendentes.map((participanteId) => (
-                      <li key={participanteId}>
-                        {rotuloDoParticipante(participanteId)} — sem pagamento
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </article>
-          );
-        })
+                {!alocacao ? (
+                  <p className="vazio">
+                    Nenhuma van ou spin nesta rota. Clique em &quot;Alocar&quot; ou crie uma van/spin.
+                  </p>
+                ) : (
+                  <div className="quadro">
+                    {alocacao.vans.map((van, indice) => {
+                      const rascunho = rascunhos[van.id] ?? {
+                        motorista: van.motorista,
+                        responsavelId:
+                          van.responsavelId === SEM_RESPONSAVEL ? '' : van.responsavelId,
+                      };
+
+                      return (
+                        <Coluna
+                          key={van.id}
+                          id={`van:${van.id}`}
+                          dados={{
+                            rota,
+                            tipo: 'van',
+                            ocupacao: van.ocupacao,
+                            capacidade: CAPACIDADE_VAN,
+                          }}
+                          arrasto={arrasto}
+                        >
+                          <h4>
+                            Van {indice + 1} · {van.ocupacao}/{CAPACIDADE_VAN}
+                          </h4>
+
+                          {van.participanteIds.length === 0 ? (
+                            <p className="vazio">Arraste pessoas para cá.</p>
+                          ) : (
+                            <ul className="lista-pessoas">
+                              {van.participanteIds.map((participanteId) => (
+                                <PessoaArrastavel
+                                  key={participanteId}
+                                  id={participanteId}
+                                  rota={rota}
+                                  containerId={`van:${van.id}`}
+                                  disabled={processando}
+                                >
+                                  {rotuloDoParticipante(participanteId)}
+                                  {participanteId === van.responsavelId && (
+                                    <span className="marca resp">Resp</span>
+                                  )}
+                                </PessoaArrastavel>
+                              ))}
+                            </ul>
+                          )}
+
+                          <label>
+                            Motorista
+                            <input
+                              value={rascunho.motorista}
+                              onChange={(event) =>
+                                atualizarRascunho(van, 'motorista', event.target.value)
+                              }
+                              maxLength={100}
+                            />
+                          </label>
+
+                          <label>
+                            Responsável
+                            <select
+                              value={rascunho.responsavelId}
+                              onChange={(event) =>
+                                atualizarRascunho(van, 'responsavelId', event.target.value)
+                              }
+                            >
+                              <option value="">— sem responsável —</option>
+                              {van.participanteIds.map((participanteId) => (
+                                <option key={participanteId} value={participanteId}>
+                                  {rotuloDoParticipante(participanteId)}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <div className="acoes">
+                            <button
+                              type="button"
+                              onClick={() => salvarResponsavel(van)}
+                              disabled={processando}
+                            >
+                              Salvar
+                            </button>
+
+                            <button
+                              type="button"
+                              className="perigo"
+                              onClick={() => excluirVan(van)}
+                              disabled={processando}
+                            >
+                              Remover van
+                            </button>
+                          </div>
+                        </Coluna>
+                      );
+                    })}
+
+                    {alocacao.spin && (
+                      <Coluna
+                        id={`spin:${alocacao.spin.id}`}
+                        dados={{
+                          rota,
+                          tipo: 'spin',
+                          ocupacao: alocacao.spin.ocupacao,
+                          capacidade: CAPACIDADE_SPIN,
+                        }}
+                        arrasto={arrasto}
+                      >
+                        <h4>
+                          Spin · {alocacao.spin.ocupacao}/{CAPACIDADE_SPIN}
+                        </h4>
+
+                        {alocacao.spin.participanteIds.length === 0 ? (
+                          <p className="vazio">Arraste pessoas para cá.</p>
+                        ) : (
+                          <ul className="lista-pessoas">
+                            {alocacao.spin.participanteIds.map((participanteId) => (
+                              <PessoaArrastavel
+                                key={participanteId}
+                                id={participanteId}
+                                rota={rota}
+                                containerId={`spin:${alocacao.spin!.id}`}
+                                disabled={processando}
+                              >
+                                {rotuloDoParticipante(participanteId)}
+                              </PessoaArrastavel>
+                            ))}
+                          </ul>
+                        )}
+
+                        <div className="acoes">
+                          <button
+                            type="button"
+                            className="perigo"
+                            onClick={() => excluirSpin(alocacao.spin!.id)}
+                            disabled={processando}
+                          >
+                            Remover spin
+                          </button>
+                        </div>
+                      </Coluna>
+                    )}
+
+                    <Coluna
+                      id={`fora:${rota}`}
+                      dados={{ rota, tipo: 'fora', ocupacao: 0, capacidade: 0 }}
+                      arrasto={arrasto}
+                    >
+                      <h4>Não alocados</h4>
+
+                      {escalados.length === 0 && pendentes.length === 0 && (
+                        <p className="vazio">Ninguém de fora.</p>
+                      )}
+
+                      {escalados.length > 0 && (
+                        <>
+                          <p className="vazio">Confirmados sem vaga ({escalados.length})</p>
+                          <ul className="lista-pessoas">
+                            {escalados.map((participanteId) => (
+                              <PessoaArrastavel
+                                key={participanteId}
+                                id={participanteId}
+                                rota={rota}
+                                containerId={`fora:${rota}`}
+                                disabled={processando}
+                              >
+                                {rotuloDoParticipante(participanteId)}
+                                <span className="marca">escalado</span>
+                              </PessoaArrastavel>
+                            ))}
+                          </ul>
+
+                          {[...escaladosPorGrupo.entries()].map(([grupoId, ids]) => (
+                            <label key={grupoId}>
+                              Grupo {grupoPorId.get(grupoId)?.nome ?? '(removido)'}
+                              <select
+                                value=""
+                                disabled={processando}
+                                onChange={(event) => {
+                                  moverPorSeletor(ids, event.target.value);
+                                }}
+                              >
+                                <option value="">Mover grupo inteiro…</option>
+                                {destinos(rota)
+                                  .filter((destino) => destino.value !== 'fora')
+                                  .map((destino) => (
+                                    <option key={destino.value} value={destino.value}>
+                                      {destino.label}
+                                    </option>
+                                  ))}
+                              </select>
+                            </label>
+                          ))}
+                        </>
+                      )}
+
+                      {pendentes.length > 0 && (
+                        <>
+                          <p className="vazio">Sem pagamento ({pendentes.length})</p>
+                          <ul className="lista-pessoas">
+                            {pendentes.map((participanteId) => (
+                              <li key={participanteId} className="pessoa bloqueada">
+                                {rotuloDoParticipante(participanteId)}
+                                <span className="marca">sem pagamento</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                    </Coluna>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </DndContext>
       )}
     </section>
   );

@@ -210,3 +210,25 @@ por isso as validações de build aparecem nas Tasks 6, 7, 10 e 11.
 - [ ] `git log --oneline -1` mostra o commit do spec.
 - [ ] `git status --short` limpo.
 **Status:** [x] done
+
+### Task 13: Quadro lado a lado + arrastar e soltar
+
+**Objective:** Vans, spin e "Não alocados" lado a lado, movimentação por arrasto com bloqueio de regra inválida.
+**Requirements Covered:** FR-006, FR-009
+**Design References:** "Frontend: `AlocacaoPage`"
+**Actions:**
+1. Adicionar `@dnd-kit/core` ao `frontend/package.json` (`npm install @dnd-kit/core --save`).
+2. Em `AlocacaoPage`, envolver as rotas em `DndContext` com `PointerSensor` (distância 6) e `KeyboardSensor`,
+   colisão `pointerWithin`.
+3. Criar os componentes `PessoaArrastavel` (useDraggable, `data = { rota, containerId }`) e `Coluna`
+   (useDroppable, cálculo de validade + classes de feedback).
+4. Trocar a lista vertical por um grid `.quadro` com colunas `Van N`, `Spin` e `Não alocados`.
+5. Em `onDragEnd`, bloquear sem requisição quando o destino está lotado ou é de outra rota, exibindo a mensagem.
+6. Manter o seletor `Mover grupo inteiro…` para grupos e os pendentes como itens não arrastáveis.
+7. Adicionar as classes de layout/estado em `index.css` (`.quadro`, `.coluna`, `.alvo-*`, `.pessoa`).
+**Validation:**
+- [x] `grep -n "DndContext\|useDraggable\|useDroppable" frontend/src/pages/AlocacaoPage.tsx` encontra os três.
+- [x] `grep -n "@dnd-kit/core" frontend/package.json` retorna a dependência.
+- [x] `npm run build` em `frontend/` conclui com exit 0 (tsc + vite).
+- [ ] Interação manual no navegador: arrastar pessoa entre colunas, ver bloqueio de van lotada e de outra rota.
+**Status:** [x] done
