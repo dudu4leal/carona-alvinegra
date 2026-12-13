@@ -1,5 +1,14 @@
 import axios from 'axios';
-import type { DefinirResponsavelVanRequest, VanAlocada } from '../types';
+import type {
+  Alocacao,
+  CriarSpinRequest,
+  CriarVanRequest,
+  DefinirResponsavelVanRequest,
+  MoverParticipantesRequest,
+  RotaResumo,
+  SpinAlocado,
+  VanAlocada,
+} from '../types';
 
 const TOKEN_KEY = 'carona.token';
 
@@ -66,6 +75,34 @@ export function apiErrorMessage(error: unknown): string {
   return 'Erro inesperado.';
 }
 
+export function obterAlocacao(jogoId: string): Promise<Alocacao[]> {
+  return api
+    .get<Alocacao[]>(`/api/jogos/${jogoId}/alocacao`)
+    .then((response) => response.data);
+}
+
+export function obterResumo(jogoId: string): Promise<RotaResumo[]> {
+  return api
+    .get<RotaResumo[]>(`/api/jogos/${jogoId}/alocacao/resumo`)
+    .then((response) => response.data);
+}
+
+export function alocarJogo(jogoId: string): Promise<Alocacao[]> {
+  return api
+    .post<Alocacao[]>(`/api/jogos/${jogoId}/alocar`)
+    .then((response) => response.data);
+}
+
+export function criarVan(jogoId: string, body: CriarVanRequest): Promise<VanAlocada> {
+  return api
+    .post<VanAlocada>(`/api/jogos/${jogoId}/alocacao/vans`, body)
+    .then((response) => response.data);
+}
+
+export function removerVan(jogoId: string, vanId: string): Promise<void> {
+  return api.delete(`/api/jogos/${jogoId}/alocacao/vans/${vanId}`).then(() => undefined);
+}
+
 export function definirResponsavelVan(
   jogoId: string,
   vanId: string,
@@ -73,5 +110,24 @@ export function definirResponsavelVan(
 ): Promise<VanAlocada> {
   return api
     .put<VanAlocada>(`/api/jogos/${jogoId}/alocacao/vans/${vanId}`, body)
+    .then((response) => response.data);
+}
+
+export function criarSpin(jogoId: string, body: CriarSpinRequest): Promise<SpinAlocado> {
+  return api
+    .post<SpinAlocado>(`/api/jogos/${jogoId}/alocacao/spins`, body)
+    .then((response) => response.data);
+}
+
+export function removerSpin(jogoId: string, spinId: string): Promise<void> {
+  return api.delete(`/api/jogos/${jogoId}/alocacao/spins/${spinId}`).then(() => undefined);
+}
+
+export function moverParticipantes(
+  jogoId: string,
+  body: MoverParticipantesRequest,
+): Promise<Alocacao[]> {
+  return api
+    .post<Alocacao[]>(`/api/jogos/${jogoId}/alocacao/mover`, body)
     .then((response) => response.data);
 }

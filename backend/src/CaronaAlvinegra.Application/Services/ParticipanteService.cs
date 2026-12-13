@@ -1,6 +1,7 @@
 using CaronaAlvinegra.Application.Dtos;
 using CaronaAlvinegra.Application.Interfaces;
 using CaronaAlvinegra.Domain.Entities;
+using CaronaAlvinegra.Domain.Enums;
 using CaronaAlvinegra.Domain.Exceptions;
 
 namespace CaronaAlvinegra.Application.Services;
@@ -18,9 +19,9 @@ public class ParticipanteService
 
     public async Task<ParticipanteResponse> CriarAsync(ParticipanteCreateRequest request)
     {
-        await ValidarGrupoComCapacidadeAsync(request.GrupoId);
+        await ValidarGrupoAsync(request.Rota, request.GrupoId, participanteAtual: null);
 
-        var participante = new Participante(request.Nome, request.WhatsApp, request.GrupoId);
+        var participante = new Participante(request.Nome, request.WhatsApp, request.Rota, request.GrupoId);
 
         await _participantes.AddAsync(participante);
         await _participantes.SaveChangesAsync();
@@ -47,10 +48,9 @@ public class ParticipanteService
         if (participante is null)
             return null;
 
-        if (participante.GrupoId != request.GrupoId)
-            await ValidarGrupoComCapacidadeAsync(request.GrupoId);
+        await ValidarGrupoAsync(request.Rota, request.GrupoId, participanteAtual: participante);
 
-        participante.Atualizar(request.Nome, request.WhatsApp, request.GrupoId);
+        participante.Atualizar(request.Nome, request.WhatsApp, request.Rota, request.GrupoId);
         _participantes.Update(participante);
         await _participantes.SaveChangesAsync();
 
@@ -70,16 +70,30 @@ public class ParticipanteService
         return true;
     }
 
-    private async Task ValidarGrupoComCapacidadeAsync(Guid grupoId)
+    private async Task ValidarGrupoAsync(Rota rota, Guid? grupoId, Participante? participanteAtual)
     {
-        if (await _grupos.GetByIdAsync(grupoId) is null)
+        if (grupoId is null)
+            return;
+
+        var grupo = await _grupos.GetByIdAsync(grupoId.Value);
+
+        if (grupo is null)
             throw new DomainException("Grupo não encontrado.");
 
-        if (await _participantes.CountByGrupoAsync(grupoId) >= Grupo.CapacidadeMaxima)
+        if (grupo.Rota != rota)
+            throw new DomainException("Rota do participante deve ser a mesma do grupo.");
+
+        var total = await _participantes.CountByGrupoAsync(grupoId.Value);
+
+        // Ao salvar o próprio participante no mesmo grupo, ele não conta como novo ocupante.
+        if (participanteAtual is not null && participanteAtual.GrupoId == grupoId)
+            total--;
+
+        if (total >= Grupo.CapacidadeMaxima)
             throw new DomainException(
                 $"Grupo já atingiu a capacidade máxima de {Grupo.CapacidadeMaxima} participantes.");
     }
 
     private static ParticipanteResponse ParaResponse(Participante participante) =>
-        new(participante.Id, participante.Nome, participante.WhatsApp, participante.GrupoId);
+        new(participante.Id, participante.Nome, participante.WhatsApp, participante.Rota, participante.GrupoId);
 }

@@ -4,7 +4,8 @@ export interface Participante {
   id: string;
   nome: string;
   whatsApp: string;
-  grupoId: string;
+  rota: Rota;
+  grupoId: string | null;
 }
 
 export interface Grupo {
@@ -38,13 +39,13 @@ export interface VanAlocada {
   id: string;
   motorista: string;
   responsavelId: string;
-  grupoIds: string[];
+  participanteIds: string[];
   ocupacao: number;
 }
 
 export interface SpinAlocado {
   id: string;
-  grupoIds: string[];
+  participanteIds: string[];
   ocupacao: number;
 }
 
@@ -54,8 +55,20 @@ export interface Alocacao {
   rota: Rota;
   vans: VanAlocada[];
   spin?: SpinAlocado | null;
-  gruposEscalados: string[];
-  gruposPendentes: string[];
+  participantesEscalados: string[];
+  participantesPendentes: string[];
+}
+
+export interface RotaResumo {
+  rota: Rota;
+  confirmados: number;
+  pendentes: number;
+  capacidadeVan: number;
+  ocupacaoMinimaVan: number;
+  capacidadeSpin: number;
+  vanPossivel: boolean;
+  faltamParaVan: number;
+  mensagem: string;
 }
 
 export interface ListaOficial {
@@ -74,7 +87,8 @@ export interface GrupoRequest {
 export interface ParticipanteRequest {
   nome: string;
   whatsApp: string;
-  grupoId: string;
+  rota: Rota;
+  grupoId: string | null;
 }
 
 export interface JogoRequest {
@@ -88,4 +102,20 @@ export interface JogoRequest {
 export interface DefinirResponsavelVanRequest {
   motorista: string;
   responsavelId: string;
+}
+
+export type DestinoAlocacao = 'Van' | 'Spin' | 'Fora';
+
+export interface MoverParticipantesRequest {
+  participanteIds: string[];
+  destino: DestinoAlocacao;
+  destinoId: string | null;
+}
+
+export interface CriarVanRequest {
+  rota: Rota;
+}
+
+export interface CriarSpinRequest {
+  rota: Rota;
 }

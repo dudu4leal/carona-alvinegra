@@ -14,12 +14,12 @@ public class VanAlocadaConfiguration : IEntityTypeConfiguration<VanAlocada>
         builder.HasKey(v => v.Id);
         builder.Property(v => v.Motorista).HasMaxLength(100).IsRequired();
         builder.Property(v => v.ResponsavelId).IsRequired();
-        builder.Property(v => v.Ocupacao).IsRequired();
 
-        builder.Ignore(v => v.GrupoIds);
+        builder.Ignore(v => v.ParticipanteIds);
+        builder.Ignore(v => v.Ocupacao);
 
-        builder.Property<List<Guid>>("_grupoIds")
-            .HasColumnName("GrupoIds")
+        builder.Property<List<Guid>>("_participanteIds")
+            .HasColumnName("ParticipanteIds")
             .HasColumnType("text")
             .HasConversion(
                 ids => JsonSerializer.Serialize(ids, (JsonSerializerOptions?)null),

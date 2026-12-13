@@ -30,6 +30,7 @@
 | 90 | frontend-react | audited | V6 |
 | 100 | deploy | implemented | V7 |
 | 110 | atribuicao-responsavel-van | audited | V3 |
+| 120 | alocacao-manual | implemented | V8 |
 
 ---
 
@@ -46,5 +47,6 @@
         │                 └─> 80 (lista-oficial)
         └─> 90 (frontend-react)  [depende de 30, 40, 50, 60, 70, 80]
               └─> 110 (atribuicao-responsavel-van)  [depende de 40, 70, 80, 90]
-                    └─> 100 (deploy)                [depende de 10..110]
+                    ├─> 100 (deploy)                [depende de 10..110]
+                    └─> 120 (alocacao-manual)       [depende de 20, 40, 70, 80, 90, 110; supersede partes de 20/40/70/80/90]
 ```

@@ -26,16 +26,16 @@ public class ListaOficialService
 
     private readonly IJogoRepository _jogos;
     private readonly IAlocacaoRepository _alocacoes;
-    private readonly IGrupoRepository _grupos;
+    private readonly IParticipanteRepository _participantes;
 
     public ListaOficialService(
         IJogoRepository jogos,
         IAlocacaoRepository alocacoes,
-        IGrupoRepository grupos)
+        IParticipanteRepository participantes)
     {
         _jogos = jogos;
         _alocacoes = alocacoes;
-        _grupos = grupos;
+        _participantes = participantes;
     }
 
     public async Task<ListaOficialResponse?> GerarAsync(Guid jogoId)
@@ -51,7 +51,7 @@ public class ListaOficialService
             throw new DomainException(
                 "Nenhuma alocação encontrada para o jogo. Rode a alocação antes de gerar a lista.");
 
-        var grupos = (await _grupos.GetAllAsync()).ToDictionary(g => g.Id);
+        var participantes = (await _participantes.GetAllAsync()).ToDictionary(p => p.Id);
         var blocos = new List<string> { MontarCabecalho(jogo) };
         var numeroVan = 0;
 
@@ -59,7 +59,7 @@ public class ListaOficialService
         {
             foreach (var van in alocacao.Vans)
             {
-                var bloco = MontarBlocoVan(numeroVan + 1, alocacao.Rota, van, grupos);
+                var bloco = MontarBlocoVan(numeroVan + 1, alocacao.Rota, van, participantes);
 
                 if (bloco is null)
                     continue;
@@ -70,7 +70,7 @@ public class ListaOficialService
 
             if (alocacao.Spin is not null)
             {
-                var blocoSpin = MontarBlocoSpin(alocacao.Spin, grupos);
+                var blocoSpin = MontarBlocoSpin(alocacao.Spin, participantes);
 
                 if (blocoSpin is not null)
                     blocos.Add(blocoSpin);
@@ -104,27 +104,27 @@ public class ListaOficialService
         int numero,
         Rota rota,
         VanAlocada van,
-        IReadOnlyDictionary<Guid, Grupo> grupos)
+        IReadOnlyDictionary<Guid, Participante> participantes)
     {
-        var participantes = ResolverParticipantes(van.GrupoIds, grupos);
+        var ocupantes = ResolverParticipantes(van.ParticipanteIds, participantes);
 
-        if (participantes.Count == 0)
+        if (ocupantes.Count == 0)
             return null;
 
-        var responsavel = participantes.FirstOrDefault(p => p.Id == van.ResponsavelId);
+        var responsavel = ocupantes.FirstOrDefault(p => p.Id == van.ResponsavelId);
 
         if (responsavel is not null)
-            participantes = new[] { responsavel }
-                .Concat(participantes.Where(p => p.Id != responsavel.Id))
+            ocupantes = new[] { responsavel }
+                .Concat(ocupantes.Where(p => p.Id != responsavel.Id))
                 .ToList();
 
         var linhas = new List<string> { $"Van {numero} {EmojiVan} ( {rota})" };
-        var limite = Math.Min(participantes.Count, Van.Capacidade);
+        var limite = Math.Min(ocupantes.Count, Van.Capacidade);
 
         for (var i = 0; i < limite; i++)
         {
-            var sufixo = participantes[i].Id == van.ResponsavelId ? "( Resp)" : string.Empty;
-            linhas.Add($"{i + 1}- {EmojiCheck} {participantes[i].Nome}{sufixo}");
+            var sufixo = ocupantes[i].Id == van.ResponsavelId ? "( Resp)" : string.Empty;
+            linhas.Add($"{i + 1}- {EmojiCheck} {ocupantes[i].Nome}{sufixo}");
         }
 
         return string.Join("\n", linhas);
@@ -132,34 +132,34 @@ public class ListaOficialService
 
     private static string? MontarBlocoSpin(
         SpinAlocado spin,
-        IReadOnlyDictionary<Guid, Grupo> grupos)
+        IReadOnlyDictionary<Guid, Participante> participantes)
     {
-        var participantes = ResolverParticipantes(spin.GrupoIds, grupos);
+        var ocupantes = ResolverParticipantes(spin.ParticipanteIds, participantes);
 
-        if (participantes.Count == 0)
+        if (ocupantes.Count == 0)
             return null;
 
         var linhas = new List<string> { "Spin" };
-        var limite = Math.Min(participantes.Count, Spin.Capacidade);
+        var limite = Math.Min(ocupantes.Count, Spin.Capacidade);
 
         for (var i = 0; i < limite; i++)
-            linhas.Add($"{i + 1}- {EmojiCheck} {participantes[i].Nome}");
+            linhas.Add($"{i + 1}- {EmojiCheck} {ocupantes[i].Nome}");
 
         return string.Join("\n", linhas);
     }
 
     private static List<Participante> ResolverParticipantes(
-        IReadOnlyList<Guid> grupoIds,
-        IReadOnlyDictionary<Guid, Grupo> grupos)
+        IReadOnlyList<Guid> participanteIds,
+        IReadOnlyDictionary<Guid, Participante> participantes)
     {
-        var participantes = new List<Participante>();
+        var ocupantes = new List<Participante>();
 
-        foreach (var grupoId in grupoIds)
+        foreach (var participanteId in participanteIds)
         {
-            if (grupos.TryGetValue(grupoId, out var grupo))
-                participantes.AddRange(grupo.Participantes);
+            if (participantes.TryGetValue(participanteId, out var participante))
+                ocupantes.Add(participante);
         }
 
-        return participantes;
+        return ocupantes;
     }
 }

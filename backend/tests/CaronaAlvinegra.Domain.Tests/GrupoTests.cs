@@ -9,7 +9,7 @@ public class GrupoTests
     private static Grupo CriarGrupo() => new("Família Alvinegra", Rota.Quitandinha);
 
     private static Participante CriarParticipante(Grupo grupo, int numero) =>
-        new($"Torcedor {numero}", $"2499999{numero:0000}", grupo.Id);
+        new($"Torcedor {numero}", $"2499999{numero:0000}", grupo.Rota, grupo.Id);
 
     [Fact]
     public void AdicionarParticipante_AceitaAteQuinzeParticipantes()
@@ -35,6 +35,28 @@ public class GrupoTests
     }
 
     [Fact]
+    public void AdicionarParticipante_RotaDivergente_LancaDomainException()
+    {
+        var grupo = CriarGrupo();
+        var participante = new Participante("Jones", "24999999999", Rota.Bingen, grupo.Id);
+
+        var ex = Assert.Throws<DomainException>(() => grupo.AdicionarParticipante(participante));
+
+        Assert.Contains("Rota do participante", ex.Message);
+    }
+
+    [Fact]
+    public void Atualizar_RotaComParticipanteDivergente_LancaDomainException()
+    {
+        var grupo = CriarGrupo();
+        grupo.AdicionarParticipante(CriarParticipante(grupo, 1));
+
+        var ex = Assert.Throws<DomainException>(() => grupo.Atualizar(grupo.Nome, Rota.Bingen));
+
+        Assert.Contains("rota diferente", ex.Message);
+    }
+
+    [Fact]
     public void RemoverParticipante_Inexistente_NaoLanca()
     {
         var grupo = CriarGrupo();
@@ -56,15 +78,26 @@ public class GrupoTests
     }
 
     [Fact]
+    public void Participante_SemGrupo_EhAceitoComRotaPropria()
+    {
+        var participante = new Participante("Jones", "24999999999", Rota.Bingen);
+
+        Assert.Null(participante.GrupoId);
+        Assert.Equal(Rota.Bingen, participante.Rota);
+    }
+
+    [Fact]
     public void Participante_RejeitaNomeVazio()
     {
-        Assert.Throws<DomainException>(() => new Participante("   ", "24999999999", Guid.NewGuid()));
+        Assert.Throws<DomainException>(() =>
+            new Participante("   ", "24999999999", Rota.Quitandinha));
     }
 
     [Fact]
     public void Participante_RejeitaWhatsAppVazio()
     {
-        Assert.Throws<DomainException>(() => new Participante("Jones", "", Guid.NewGuid()));
+        Assert.Throws<DomainException>(() =>
+            new Participante("Jones", "", Rota.Quitandinha));
     }
 
     [Fact]

@@ -17,6 +17,12 @@ public class ParticipanteRepository : IParticipanteRepository
     public Task<Participante?> GetByIdAsync(Guid id) =>
         _context.Participantes.FirstOrDefaultAsync(p => p.Id == id);
 
+    public Task<List<Participante>> GetByIdsAsync(IEnumerable<Guid> ids)
+    {
+        var lista = ids.Distinct().ToList();
+        return _context.Participantes.Where(p => lista.Contains(p.Id)).ToListAsync();
+    }
+
     public Task<List<Participante>> GetAllAsync(Guid? grupoId = null)
     {
         var query = _context.Participantes.AsQueryable();

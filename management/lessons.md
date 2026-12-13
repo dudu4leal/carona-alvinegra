@@ -87,4 +87,34 @@ medição/ambiente, não de implementação — documentar em vez de trocar a ba
 
 ---
 
+## L6: EF Core emite UPDATE (0 linhas) para entidade nova em agregado já rastreado
+
+**Date:** 2026-12-13
+**Category:** persistence
+
+**Problem:** `POST /api/jogos/{id}/alocacao/vans` e `/alocacao/spins` retornavam 500 com
+`DbUpdateConcurrencyException: The database operation was expected to affect 1 row(s), but actually
+affected 0 row(s)`. O EF gerava `UPDATE "VansAlocadas" ... WHERE "Id" = @p4` para uma **van recém-criada**.
+Causa: a entidade tem `Id = Guid.NewGuid()` no construtor; ao ser inserida na coleção de uma `Alocacao`
+que já estava sendo rastreada, a descoberta por navegação (snapshot/DetectChanges) tratou a chave
+preenchida como "entidade existente" e marcou o estado como `Modified`. O padrão antigo (`new Alocacao`
++ `AddAsync` do agregado inteiro) nunca expunha o problema, porque o grafo inteiro era novo.
+
+**Solution:** Marcar o estado explicitamente no repositório:
+
+```csharp
+public void AddVan(VanAlocada van) => _context.Set<VanAlocada>().Add(van);
+public void AddSpin(SpinAlocado spin) => _context.Set<SpinAlocado>().Add(spin);
+```
+
+Chamar `AddVan`/`AddSpin` logo após `alocacao.AdicionarVan(...)`/`DefinirSpin(...)`; o FK sombra
+(`AlocacaoId`) é preenchido pela fixup de navegação antes do `SaveChangesAsync`.
+
+**Takeaway:** em EF Core, adicionar uma entidade **nova com PK já atribuída** a uma navegação de um
+agregado rastreado não é confiável: use `DbSet.Add`/`Set<T>().Add` para forçar `Added`. Testar o caminho
+de inserção em agregado existente (não só o de criação do agregado inteiro) — testes de unidade com fakes
+não pegam isso; só o E2E com PostgreSQL pegou.
+
+---
+
 (Add more lessons as they are discovered during development.)

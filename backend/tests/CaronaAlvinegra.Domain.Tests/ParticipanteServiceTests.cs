@@ -39,6 +39,12 @@ public class ParticipanteServiceTests
         public Task<Participante?> GetByIdAsync(Guid id) =>
             Task.FromResult(Participantes.FirstOrDefault(p => p.Id == id));
 
+        public Task<List<Participante>> GetByIdsAsync(IEnumerable<Guid> ids)
+        {
+            var lista = ids.ToList();
+            return Task.FromResult(Participantes.Where(p => lista.Contains(p.Id)).ToList());
+        }
+
         public Task<List<Participante>> GetAllAsync(Guid? grupoId = null) =>
             Task.FromResult(grupoId.HasValue
                 ? Participantes.Where(p => p.GrupoId == grupoId.Value).ToList()
@@ -68,17 +74,25 @@ public class ParticipanteServiceTests
         return (new ParticipanteService(participantes, grupos), grupos, participantes);
     }
 
-    private static Grupo CriarGrupo(FakeGrupoRepository grupos, string nome = "Família Alvinegra")
+    private static Grupo CriarGrupo(
+        FakeGrupoRepository grupos,
+        string nome = "Família Alvinegra",
+        Rota rota = Rota.Quitandinha)
     {
-        var grupo = new Grupo(nome, Rota.Quitandinha);
+        var grupo = new Grupo(nome, rota);
         grupos.Grupos.Add(grupo);
         return grupo;
     }
 
-    private static async Task PreencherGrupo(ParticipanteService service, Guid grupoId, int quantidade)
+    private static async Task PreencherGrupo(
+        ParticipanteService service,
+        Guid grupoId,
+        int quantidade,
+        Rota rota = Rota.Quitandinha)
     {
         for (var i = 1; i <= quantidade; i++)
-            await service.CriarAsync(new ParticipanteCreateRequest($"Torcedor {i}", $"2499999{i:0000}", grupoId));
+            await service.CriarAsync(new ParticipanteCreateRequest(
+                $"Torcedor {i}", $"2499999{i:0000}", rota, grupoId));
     }
 
     [Fact]
@@ -100,9 +114,36 @@ public class ParticipanteServiceTests
         await PreencherGrupo(service, grupo.Id, Grupo.CapacidadeMaxima);
 
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
-            service.CriarAsync(new ParticipanteCreateRequest("Excedente", "24999999999", grupo.Id)));
+            service.CriarAsync(new ParticipanteCreateRequest(
+                "Excedente", "24999999999", Rota.Quitandinha, grupo.Id)));
 
         Assert.Contains("capacidade máxima", ex.Message);
+    }
+
+    [Fact]
+    public async Task CriarAsync_SemGrupo_EhAceitoComRotaPropria()
+    {
+        var (service, _, _) = CriarServico();
+
+        var response = await service.CriarAsync(new ParticipanteCreateRequest(
+            "Jones", "24999999999", Rota.Bingen, null));
+
+        Assert.Null(response.GrupoId);
+        Assert.Equal(Rota.Bingen, response.Rota);
+    }
+
+    [Fact]
+    public async Task CriarAsync_RotaDivergenteDoGrupo_LancaDomainException()
+    {
+        var (service, grupos, participantes) = CriarServico();
+        var grupo = CriarGrupo(grupos, rota: Rota.Quitandinha);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.CriarAsync(new ParticipanteCreateRequest(
+                "Jones", "24999999999", Rota.Bingen, grupo.Id)));
+
+        Assert.Contains("Rota do participante", ex.Message);
+        Assert.Empty(participantes.Participantes);
     }
 
     [Fact]
@@ -119,7 +160,8 @@ public class ParticipanteServiceTests
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
             service.AtualizarAsync(
                 participante.Id,
-                new ParticipanteUpdateRequest(participante.Nome, participante.WhatsApp, destino.Id)));
+                new ParticipanteUpdateRequest(
+                    participante.Nome, participante.WhatsApp, participante.Rota, destino.Id)));
 
         Assert.Contains("capacidade máxima", ex.Message);
     }
@@ -130,7 +172,8 @@ public class ParticipanteServiceTests
         var (service, _, _) = CriarServico();
 
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
-            service.CriarAsync(new ParticipanteCreateRequest("Jones", "24999999999", Guid.NewGuid())));
+            service.CriarAsync(new ParticipanteCreateRequest(
+                "Jones", "24999999999", Rota.Quitandinha, Guid.NewGuid())));
 
         Assert.Contains("Grupo não encontrado", ex.Message);
     }
@@ -146,7 +189,8 @@ public class ParticipanteServiceTests
 
         var atualizado = await service.AtualizarAsync(
             participante.Id,
-            new ParticipanteUpdateRequest("Nome Atualizado", participante.WhatsApp, grupo.Id));
+            new ParticipanteUpdateRequest(
+                "Nome Atualizado", participante.WhatsApp, participante.Rota, grupo.Id));
 
         Assert.NotNull(atualizado);
         Assert.Equal("Nome Atualizado", atualizado!.Nome);
@@ -158,7 +202,8 @@ public class ParticipanteServiceTests
         var grupos = new FakeGrupoRepository();
         var participantes = new FakeParticipanteRepository();
         var grupo = CriarGrupo(grupos);
-        participantes.Participantes.Add(new Participante("Jones", "24999999999", grupo.Id));
+        participantes.Participantes.Add(
+            new Participante("Jones", "24999999999", Rota.Quitandinha, grupo.Id));
         var service = new GrupoService(grupos, participantes);
 
         var resultado = await service.ExcluirAsync(grupo.Id);

@@ -56,26 +56,42 @@ public class ListaOficialServiceTests
         }
 
         public Task SaveChangesAsync() => Task.CompletedTask;
+
+        public void AddVan(VanAlocada van) { }
+
+        public void AddSpin(SpinAlocado spin) { }
     }
 
-    private sealed class FakeGrupoRepository : IGrupoRepository
+    private sealed class FakeParticipanteRepository : IParticipanteRepository
     {
-        public List<Grupo> Grupos { get; } = new();
+        public List<Participante> Participantes { get; } = new();
 
-        public Task<Grupo?> GetByIdAsync(Guid id) =>
-            Task.FromResult(Grupos.FirstOrDefault(g => g.Id == id));
+        public Task<Participante?> GetByIdAsync(Guid id) =>
+            Task.FromResult(Participantes.FirstOrDefault(p => p.Id == id));
 
-        public Task<List<Grupo>> GetAllAsync() => Task.FromResult(Grupos.ToList());
-
-        public Task AddAsync(Grupo grupo)
+        public Task<List<Participante>> GetByIdsAsync(IEnumerable<Guid> ids)
         {
-            Grupos.Add(grupo);
+            var lista = ids.ToList();
+            return Task.FromResult(Participantes.Where(p => lista.Contains(p.Id)).ToList());
+        }
+
+        public Task<List<Participante>> GetAllAsync(Guid? grupoId = null) =>
+            Task.FromResult(grupoId.HasValue
+                ? Participantes.Where(p => p.GrupoId == grupoId.Value).ToList()
+                : Participantes.ToList());
+
+        public Task AddAsync(Participante participante)
+        {
+            Participantes.Add(participante);
             return Task.CompletedTask;
         }
 
-        public void Update(Grupo grupo) { }
+        public void Update(Participante participante) { }
 
-        public void Remove(Grupo grupo) => Grupos.Remove(grupo);
+        public void Remove(Participante participante) => Participantes.Remove(participante);
+
+        public Task<int> CountByGrupoAsync(Guid grupoId) =>
+            Task.FromResult(Participantes.Count(p => p.GrupoId == grupoId));
 
         public Task SaveChangesAsync() => Task.CompletedTask;
     }
@@ -84,13 +100,13 @@ public class ListaOficialServiceTests
         ListaOficialService Service,
         FakeJogoRepository Jogos,
         FakeAlocacaoRepository Alocacoes,
-        FakeGrupoRepository Grupos) CriarServico()
+        FakeParticipanteRepository Participantes) CriarServico()
     {
         var jogos = new FakeJogoRepository();
         var alocacoes = new FakeAlocacaoRepository();
-        var grupos = new FakeGrupoRepository();
+        var participantes = new FakeParticipanteRepository();
 
-        return (new ListaOficialService(jogos, alocacoes, grupos), jogos, alocacoes, grupos);
+        return (new ListaOficialService(jogos, alocacoes, participantes), jogos, alocacoes, participantes);
     }
 
     private static Jogo CriarJogo(FakeJogoRepository jogos)
@@ -106,24 +122,30 @@ public class ListaOficialServiceTests
         return jogo;
     }
 
-    private static Grupo CriarGrupo(params string[] nomes)
+    private static Grupo CriarGrupo(
+        FakeParticipanteRepository participantes,
+        Rota rota,
+        params string[] nomes)
     {
-        var grupo = new Grupo("Grupo Alvinegro", Rota.Bingen);
+        var grupo = new Grupo("Grupo Alvinegro", rota);
 
         foreach (var nome in nomes)
-            grupo.AdicionarParticipante(new Participante(nome, "24999999999", grupo.Id));
+        {
+            var participante = new Participante(nome, "24999999999", rota, grupo.Id);
+            grupo.AdicionarParticipante(participante);
+            participantes.Participantes.Add(participante);
+        }
 
         return grupo;
     }
 
-    private static Alocacao CriarAlocacaoComVan(Jogo jogo, Grupo grupo, Guid responsavelId)
+    private static Alocacao CriarAlocacaoComVan(Jogo jogo, Grupo grupo, Guid responsavelId, Rota rota)
     {
-        var alocacao = new Alocacao(jogo.Id, Rota.Bingen);
+        var alocacao = new Alocacao(jogo.Id, rota);
         alocacao.AdicionarVan(new VanAlocada(
             string.Empty,
             responsavelId,
-            new[] { grupo.Id },
-            grupo.Participantes.Count));
+            grupo.Participantes.Select(p => p.Id).ToList()));
 
         return alocacao;
     }
@@ -131,11 +153,10 @@ public class ListaOficialServiceTests
     [Fact]
     public async Task GerarAsync_Cabecalho_ContemFormatoOficial()
     {
-        var (service, jogos, alocacoes, grupos) = CriarServico();
+        var (service, jogos, alocacoes, participantes) = CriarServico();
         var jogo = CriarJogo(jogos);
-        var grupo = CriarGrupo("Daodock", "Nicolle");
-        grupos.Grupos.Add(grupo);
-        alocacoes.Itens.Add(CriarAlocacaoComVan(jogo, grupo, grupo.Participantes.First().Id));
+        var grupo = CriarGrupo(participantes, Rota.Bingen, "Daodock", "Nicolle");
+        alocacoes.Itens.Add(CriarAlocacaoComVan(jogo, grupo, grupo.Participantes.First().Id, Rota.Bingen));
 
         var resposta = await service.GerarAsync(jogo.Id);
 
@@ -154,12 +175,11 @@ public class ListaOficialServiceTests
     [Fact]
     public async Task GerarAsync_Responsavel_AparecePrimeiroComResp()
     {
-        var (service, jogos, alocacoes, grupos) = CriarServico();
+        var (service, jogos, alocacoes, participantes) = CriarServico();
         var jogo = CriarJogo(jogos);
-        var grupo = CriarGrupo("Nicolle", "Daodock");
-        grupos.Grupos.Add(grupo);
+        var grupo = CriarGrupo(participantes, Rota.Bingen, "Nicolle", "Daodock");
         var responsavel = grupo.Participantes.Last().Id;
-        alocacoes.Itens.Add(CriarAlocacaoComVan(jogo, grupo, responsavel));
+        alocacoes.Itens.Add(CriarAlocacaoComVan(jogo, grupo, responsavel, Rota.Bingen));
 
         var resposta = await service.GerarAsync(jogo.Id);
 
@@ -170,11 +190,10 @@ public class ListaOficialServiceTests
     [Fact]
     public async Task GerarAsync_ResponsavelInexistente_NaoMarcaResp()
     {
-        var (service, jogos, alocacoes, grupos) = CriarServico();
+        var (service, jogos, alocacoes, participantes) = CriarServico();
         var jogo = CriarJogo(jogos);
-        var grupo = CriarGrupo("Daodock", "Nicolle");
-        grupos.Grupos.Add(grupo);
-        alocacoes.Itens.Add(CriarAlocacaoComVan(jogo, grupo, Guid.NewGuid()));
+        var grupo = CriarGrupo(participantes, Rota.Bingen, "Daodock", "Nicolle");
+        alocacoes.Itens.Add(CriarAlocacaoComVan(jogo, grupo, Guid.NewGuid(), Rota.Bingen));
 
         var resposta = await service.GerarAsync(jogo.Id);
 
@@ -186,11 +205,10 @@ public class ListaOficialServiceTests
     [Fact]
     public async Task GerarAsync_RodapeFixo_Presente()
     {
-        var (service, jogos, alocacoes, grupos) = CriarServico();
+        var (service, jogos, alocacoes, participantes) = CriarServico();
         var jogo = CriarJogo(jogos);
-        var grupo = CriarGrupo("Daodock");
-        grupos.Grupos.Add(grupo);
-        alocacoes.Itens.Add(CriarAlocacaoComVan(jogo, grupo, grupo.Participantes.First().Id));
+        var grupo = CriarGrupo(participantes, Rota.Bingen, "Daodock");
+        alocacoes.Itens.Add(CriarAlocacaoComVan(jogo, grupo, grupo.Participantes.First().Id, Rota.Bingen));
 
         var resposta = await service.GerarAsync(jogo.Id);
 
@@ -201,11 +219,10 @@ public class ListaOficialServiceTests
     [Fact]
     public async Task GerarAsync_SemSpin_OmiteBloco()
     {
-        var (service, jogos, alocacoes, grupos) = CriarServico();
+        var (service, jogos, alocacoes, participantes) = CriarServico();
         var jogo = CriarJogo(jogos);
-        var grupo = CriarGrupo("Daodock");
-        grupos.Grupos.Add(grupo);
-        alocacoes.Itens.Add(CriarAlocacaoComVan(jogo, grupo, Guid.Empty));
+        var grupo = CriarGrupo(participantes, Rota.Bingen, "Daodock");
+        alocacoes.Itens.Add(CriarAlocacaoComVan(jogo, grupo, Guid.Empty, Rota.Bingen));
 
         var resposta = await service.GerarAsync(jogo.Id);
 
@@ -216,12 +233,11 @@ public class ListaOficialServiceTests
     [Fact]
     public async Task GerarAsync_ComSpin_IncluiBloco()
     {
-        var (service, jogos, alocacoes, grupos) = CriarServico();
+        var (service, jogos, alocacoes, participantes) = CriarServico();
         var jogo = CriarJogo(jogos);
-        var grupo = CriarGrupo("Jones");
-        grupos.Grupos.Add(grupo);
+        var grupo = CriarGrupo(participantes, Rota.Bingen, "Jones");
         var alocacao = new Alocacao(jogo.Id, Rota.Bingen);
-        alocacao.DefinirSpin(new SpinAlocado(new[] { grupo.Id }, 1));
+        alocacao.DefinirSpin(new SpinAlocado(grupo.Participantes.Select(p => p.Id).ToList()));
         alocacoes.Itens.Add(alocacao);
 
         var resposta = await service.GerarAsync(jogo.Id);
@@ -250,36 +266,32 @@ public class ListaOficialServiceTests
     [Fact]
     public async Task GerarAsync_SemParticipantesAlocados_LancaDomainException()
     {
-        var (service, jogos, alocacoes, grupos) = CriarServico();
+        var (service, jogos, alocacoes, participantes) = CriarServico();
         var jogo = CriarJogo(jogos);
-        var grupo = CriarGrupo("Daodock");
-        grupos.Grupos.Add(grupo);
+        var grupo = CriarGrupo(participantes, Rota.Quitandinha, "Daodock");
         var alocacao = new Alocacao(jogo.Id, Rota.Quitandinha);
-        alocacao.Escalar(grupo.Id);
+        alocacao.Escalar(grupo.Participantes.Select(p => p.Id));
         alocacoes.Itens.Add(alocacao);
 
         await Assert.ThrowsAsync<DomainException>(() => service.GerarAsync(jogo.Id));
     }
 
     [Fact]
-    public async Task GerarAsync_VanComGrupoExcluido_OmiteBloco()
+    public async Task GerarAsync_VanComParticipanteInexistente_OmiteBloco()
     {
-        var (service, jogos, alocacoes, grupos) = CriarServico();
+        var (service, jogos, alocacoes, participantes) = CriarServico();
         var jogo = CriarJogo(jogos);
-        var grupo = CriarGrupo("Daodock");
-        grupos.Grupos.Add(grupo);
+        var grupo = CriarGrupo(participantes, Rota.Bingen, "Daodock");
 
         var alocacao = new Alocacao(jogo.Id, Rota.Bingen);
         alocacao.AdicionarVan(new VanAlocada(
             string.Empty,
             grupo.Participantes.First().Id,
-            new[] { grupo.Id },
-            1));
+            grupo.Participantes.Select(p => p.Id).ToList()));
         alocacao.AdicionarVan(new VanAlocada(
             string.Empty,
             Guid.Empty,
-            new[] { Guid.NewGuid() },
-            10));
+            new[] { Guid.NewGuid() }));
         alocacoes.Itens.Add(alocacao);
 
         var resposta = await service.GerarAsync(jogo.Id);
@@ -290,45 +302,24 @@ public class ListaOficialServiceTests
     }
 
     [Fact]
-    public async Task GerarAsync_VanAcimaDeQuinze_LimitaQuinzeLinhas()
+    public async Task GerarAsync_VanNoLimite_ImprimeQuinzeLinhas()
     {
-        var (service, jogos, alocacoes, grupos) = CriarServico();
+        var (service, jogos, alocacoes, participantes) = CriarServico();
         var jogo = CriarJogo(jogos);
-        var grupo1 = CriarGrupo(Enumerable.Range(1, 8).Select(n => $"A{n}").ToArray());
-        var grupo2 = CriarGrupo(Enumerable.Range(1, 8).Select(n => $"B{n}").ToArray());
-        grupos.Grupos.AddRange(new[] { grupo1, grupo2 });
+        var nomes = Enumerable.Range(1, 15).Select(n => $"A{n}").ToArray();
+        var grupo = CriarGrupo(participantes, Rota.Bingen, nomes);
 
         var alocacao = new Alocacao(jogo.Id, Rota.Bingen);
         alocacao.AdicionarVan(new VanAlocada(
             string.Empty,
             Guid.Empty,
-            new[] { grupo1.Id, grupo2.Id },
-            16));
+            grupo.Participantes.Select(p => p.Id).ToList()));
         alocacoes.Itens.Add(alocacao);
 
         var resposta = await service.GerarAsync(jogo.Id);
 
         Assert.NotNull(resposta);
-        Assert.Contains("15- ✅ B7", resposta!.Texto);
+        Assert.Contains("15- ✅ A15", resposta!.Texto);
         Assert.DoesNotContain("16- ✅", resposta.Texto);
-    }
-
-    [Fact]
-    public async Task GerarAsync_SpinAcimaDeSeis_LimitaSeisLinhas()
-    {
-        var (service, jogos, alocacoes, grupos) = CriarServico();
-        var jogo = CriarJogo(jogos);
-        var grupo = CriarGrupo(Enumerable.Range(1, 7).Select(n => $"S{n}").ToArray());
-        grupos.Grupos.Add(grupo);
-
-        var alocacao = new Alocacao(jogo.Id, Rota.Bingen);
-        alocacao.DefinirSpin(new SpinAlocado(new[] { grupo.Id }, 7));
-        alocacoes.Itens.Add(alocacao);
-
-        var resposta = await service.GerarAsync(jogo.Id);
-
-        Assert.NotNull(resposta);
-        Assert.Contains("6- ✅ S6", resposta!.Texto);
-        Assert.DoesNotContain("7- ✅", resposta.Texto);
     }
 }
