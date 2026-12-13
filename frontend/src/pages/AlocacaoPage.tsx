@@ -596,7 +596,11 @@ export default function AlocacaoPage() {
                     Nenhuma van ou spin nesta rota. Clique em &quot;Alocar&quot; ou crie uma van/spin.
                   </p>
                 ) : (
-                  <div className="quadro">
+                  <>
+                    {alocacao.vans.length === 0 && !alocacao.spin && (
+                      <p className="vazio">Nenhuma van ou spin nesta rota.</p>
+                    )}
+                    <div className="quadro">
                     {alocacao.vans.map((van, indice) => {
                       const rascunho = rascunhos[van.id] ?? {
                         motorista: van.motorista,
@@ -804,7 +808,8 @@ export default function AlocacaoPage() {
                         </>
                       )}
                     </Coluna>
-                  </div>
+                    </div>
+                  </>
                 )}
               </article>
             );

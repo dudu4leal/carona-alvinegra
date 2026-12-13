@@ -229,6 +229,9 @@ public class AlocacaoService
         VanAlocada? vanDestino = null;
         SpinAlocado? spinDestino = null;
 
+        if (request.Destino == DestinoAlocacao.Fora && request.DestinoId is not null)
+            throw new DomainException("Destino 'fora' não aceita destinoId.");
+
         if (request.Destino != DestinoAlocacao.Fora)
         {
             if (request.DestinoId is null)

@@ -30,7 +30,7 @@
 | 90 | frontend-react | audited | V6 |
 | 100 | deploy | implemented | V7 |
 | 110 | atribuicao-responsavel-van | audited | V3 |
-| 120 | alocacao-manual | implemented | V8 |
+| 120 | alocacao-manual | audited | V8 |
 | 130 | listas-ordenacao-e-edicao | implemented | V1 |
 | 140 | convocacao-jogo | implemented | V1, V2 |
 | 150 | design-system-ui | implemented | V6 |

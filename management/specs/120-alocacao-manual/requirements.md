@@ -109,7 +109,7 @@ um participante sem grupo (unidade de 1).
 - [ ] `Confirmados` = soma dos participantes das unidades confirmadas da rota; `Pendentes` = soma dos participantes das unidades pendentes.
 - [ ] `VanPossivel` = `Confirmados >= OcupacaoMinimaVan` (12).
 - [ ] `FaltamParaVan` = `max(0, 12 - Confirmados)`.
-- [ ] `Mensagem` é determinística e uma das cinco formas:
+- [ ] `Mensagem` é determinística e uma das quatro formas:
       `Sem confirmados nesta rota.` (0) ·
       `{n} confirmados: cabe na spin (6 lugares).` (1–6) ·
       `{n} confirmados: faltam {12-n} para abrir van e não cabe na spin (6).` (7–11) ·
@@ -266,7 +266,7 @@ um participante sem grupo (unidade de 1).
 
 - **Participante sem grupo e sem pagamento:** aparece em "Não alocados" como pendente, com o nome.
 - **Grupo cujo dono da van (responsável) é movido:** van fica sem responsável; UI mostra `— sem responsável —`.
-- **Van manual com 0 pessoas:** permitida; aparece como `Van N — 0/15` e não entra na lista oficial (`MontarBlocoVan` retorna `null` quando não há participantes).
+- **Van manual com 0 pessoas:** permitida; aparece como `Van N · 0/15` e não entra na lista oficial (`MontarBlocoVan` retorna `null` quando não há participantes).
 - **Spin manual com 0 pessoas:** permitida; não entra na lista oficial.
 - **Mover todos os participantes de uma van para fora:** van permanece existindo com 0/15.
 - **Rota só com pendentes:** aparece no resumo com `Confirmados = 0` e mensagem `Sem confirmados nesta rota.`
@@ -287,7 +287,7 @@ um participante sem grupo (unidade de 1).
 ## Out of Scope
 
 - Mudar a regra 7–11 (spin parcial). Mantida a regra do Spec 70: sobra de 7 a 11 escala tudo. O ajuste fino é feito manualmente na tela.
-- Drag and drop; a interação é por selects e botões.
+- Arrastar **grupos inteiros**: o arrasto é por pessoa (FR-009); grupo inteiro usa o seletor `Mover grupo inteiro…`.
 - Histórico/auditoria de alterações manuais (quem moveu o quê).
 - Cancelamento de participante, reembolso e Pix.
 - Alterar a ordem de impressão da lista oficial além do responsável primeiro.

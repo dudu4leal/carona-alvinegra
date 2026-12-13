@@ -237,4 +237,19 @@ public class AlocacaoMovimentacaoTests
             new MoverParticipantesRequest(
                 new List<Guid> { Guid.NewGuid() }, DestinoAlocacao.Fora, null)));
     }
+
+    [Fact]
+    public async Task MoverAsync_ParaForaComDestinoId_LancaDomainException()
+    {
+        var (c, jogo, _) = CriarCenario();
+        var solo = c.CriarSolo(Rota.Bingen);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            c.Service.MoverAsync(
+                jogo.Id,
+                new MoverParticipantesRequest(
+                    new List<Guid> { solo.Id }, DestinoAlocacao.Fora, Guid.NewGuid())));
+
+        Assert.Contains("não aceita destinoId", ex.Message);
+    }
 }
