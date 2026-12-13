@@ -73,6 +73,27 @@ builder.Services.AddScoped<ListaOficialService>();
 
 var app = builder.Build();
 
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    const int maxAttempts = 10;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++)
+    {
+        try
+        {
+            db.Database.Migrate();
+            break;
+        }
+        catch (Exception ex) when (attempt < maxAttempts)
+        {
+            app.Logger.LogWarning(ex,
+                "Migration attempt {Attempt}/{Max} failed; retrying in 3s.",
+                attempt, maxAttempts);
+            Thread.Sleep(TimeSpan.FromSeconds(3));
+        }
+    }
+}
+
 await app.Services.SeedAdminUserAsync();
 
 app.UseMiddleware<DomainExceptionMiddleware>();
