@@ -204,9 +204,9 @@ export default function JogoParticipantesPage() {
                 <td>{participante.rota}</td>
                 <td>
                   {nomeDoGrupo(participante.grupoId)}
-                  {selo && <span className="marca"> {selo}</span>}
+                  {selo && <span className="selo selo-parcial" style={{ marginLeft: '0.4rem' }}>{selo}</span>}
                 </td>
-                <td>{convocado?.pago ? 'Sim' : 'Não'}</td>
+                <td><span className={convocado?.pago ? 'selo selo-pago' : 'selo selo-nao-pago'}>{convocado?.pago ? 'Sim' : 'Não'}</span></td>
               </tr>
             );
           })}

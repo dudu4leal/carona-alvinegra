@@ -1,3 +1,4 @@
+import CabecalhoPagina from '../components/CabecalhoPagina';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -83,7 +84,7 @@ export default function JogosPage() {
 
   return (
     <section>
-      <h1>Jogos</h1>
+      <CabecalhoPagina titulo="Jogos" subtitulo="Jogos, data, saída e ponto de embarque." />
 
       {erro && <p className="erro">{erro}</p>}
 
@@ -155,7 +156,7 @@ export default function JogosPage() {
 
             {jogos.map((jogo) => (
               <tr key={jogo.id}>
-                <td>{jogo.competicaoCodigo}</td>
+                <td><span className="selo selo-rota">{jogo.competicaoCodigo}</span></td>
                 <td>{jogo.adversario}</td>
                 <td>{formatarData(jogo.data)}</td>
                 <td>{jogo.horarioSaida.slice(0, 5)}</td>

@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { apiErrorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import Icone from '../components/Icone';
 
 export default function LoginPage() {
   const { token, login } = useAuth();
@@ -39,7 +40,13 @@ export default function LoginPage() {
   return (
     <div className="login">
       <form onSubmit={(event) => void entrar(event)} className="cartao">
-        <h1>Carona Alvinegra</h1>
+        <div className="marca-login">
+          <span className="marca-icone">
+            <Icone nome="estrela" tamanho={26} />
+          </span>
+          <h1>Carona Alvinegra</h1>
+          <p className="subtitulo">Acesso do organizador</p>
+        </div>
 
         <label>
           E-mail
@@ -48,6 +55,7 @@ export default function LoginPage() {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             autoComplete="username"
+            placeholder="voce@exemplo.com"
             required
           />
         </label>
@@ -59,6 +67,7 @@ export default function LoginPage() {
             value={senha}
             onChange={(event) => setSenha(event.target.value)}
             autoComplete="current-password"
+            placeholder="••••••••"
             required
           />
         </label>

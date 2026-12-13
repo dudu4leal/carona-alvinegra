@@ -1,3 +1,4 @@
+import CabecalhoPagina from '../components/CabecalhoPagina';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -168,7 +169,7 @@ export default function ParticipantesPage() {
 
   return (
     <section>
-      <h1>Participantes</h1>
+      <CabecalhoPagina titulo="Participantes" subtitulo="Quem pode ser convocado para os jogos." />
 
       {erro && <p className="erro">{erro}</p>}
 
@@ -265,7 +266,7 @@ export default function ParticipantesPage() {
               <tr key={participante.id}>
                 <td>{participante.nome}</td>
                 <td>{participante.whatsApp}</td>
-                <td>{participante.rota}</td>
+                <td><span className="selo selo-rota">{participante.rota}</span></td>
                 <td>{nomeDoGrupo(participante.grupoId)}</td>
                 <td className="acoes">
                   <button
