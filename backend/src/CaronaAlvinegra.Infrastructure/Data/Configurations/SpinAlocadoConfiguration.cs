@@ -12,12 +12,12 @@ public class SpinAlocadoConfiguration : IEntityTypeConfiguration<SpinAlocado>
     {
         builder.ToTable("SpinsAlocados");
         builder.HasKey(s => s.Id);
-        builder.Property(s => s.Ocupacao).IsRequired();
 
-        builder.Ignore(s => s.GrupoIds);
+        builder.Ignore(s => s.ParticipanteIds);
+        builder.Ignore(s => s.Ocupacao);
 
-        builder.Property<List<Guid>>("_grupoIds")
-            .HasColumnName("GrupoIds")
+        builder.Property<List<Guid>>("_participanteIds")
+            .HasColumnName("ParticipanteIds")
             .HasColumnType("text")
             .HasConversion(
                 ids => JsonSerializer.Serialize(ids, (JsonSerializerOptions?)null),

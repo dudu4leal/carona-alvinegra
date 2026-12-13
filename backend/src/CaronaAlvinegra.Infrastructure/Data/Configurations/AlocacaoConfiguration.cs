@@ -15,10 +15,10 @@ public class AlocacaoConfiguration : IEntityTypeConfiguration<Alocacao>
         builder.Property(a => a.JogoId).IsRequired();
         builder.Property(a => a.Rota).HasConversion<string>().HasMaxLength(20).IsRequired();
 
-        builder.Ignore(a => a.GruposEscalados);
+        builder.Ignore(a => a.ParticipantesEscalados);
 
-        builder.Property<List<Guid>>("_gruposEscalados")
-            .HasColumnName("GruposEscalados")
+        builder.Property<List<Guid>>("_participantesEscalados")
+            .HasColumnName("ParticipantesEscalados")
             .HasColumnType("text")
             .HasConversion(
                 ids => JsonSerializer.Serialize(ids, (JsonSerializerOptions?)null),

@@ -36,10 +36,10 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
-                    b.Property<string>("_gruposEscalados")
+                    b.Property<string>("_participantesEscalados")
                         .IsRequired()
                         .HasColumnType("text")
-                        .HasColumnName("GruposEscalados");
+                        .HasColumnName("ParticipantesEscalados");
 
                     b.HasKey("Id");
 
@@ -158,13 +158,18 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("GrupoId")
+                    b.Property<Guid?>("GrupoId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Rota")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("WhatsApp")
                         .IsRequired()
@@ -203,13 +208,10 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                     b.Property<Guid?>("AlocacaoId")
                         .HasColumnType("uuid");
 
-                    b.Property<int>("Ocupacao")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("_grupoIds")
+                    b.Property<string>("_participanteIds")
                         .IsRequired()
                         .HasColumnType("text")
-                        .HasColumnName("GrupoIds");
+                        .HasColumnName("ParticipanteIds");
 
                     b.HasKey("Id");
 
@@ -257,16 +259,13 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<int>("Ocupacao")
-                        .HasColumnType("integer");
-
                     b.Property<Guid>("ResponsavelId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("_grupoIds")
+                    b.Property<string>("_participanteIds")
                         .IsRequired()
                         .HasColumnType("text")
-                        .HasColumnName("GrupoIds");
+                        .HasColumnName("ParticipanteIds");
 
                     b.HasKey("Id");
 
@@ -509,8 +508,7 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                     b.HasOne("CaronaAlvinegra.Domain.Entities.Grupo", null)
                         .WithMany("Participantes")
                         .HasForeignKey("GrupoId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.SpinAlocado", b =>

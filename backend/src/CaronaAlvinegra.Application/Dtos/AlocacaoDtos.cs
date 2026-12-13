@@ -6,12 +6,12 @@ public record VanAlocadaResponse(
     Guid Id,
     string Motorista,
     Guid ResponsavelId,
-    List<Guid> GrupoIds,
+    List<Guid> ParticipanteIds,
     int Ocupacao);
 
 public record SpinAlocadoResponse(
     Guid Id,
-    List<Guid> GrupoIds,
+    List<Guid> ParticipanteIds,
     int Ocupacao);
 
 public record AlocacaoResponse(
@@ -20,7 +20,34 @@ public record AlocacaoResponse(
     Rota Rota,
     List<VanAlocadaResponse> Vans,
     SpinAlocadoResponse? Spin,
-    List<Guid> GruposEscalados,
-    List<Guid> GruposPendentes);
+    List<Guid> ParticipantesEscalados,
+    List<Guid> ParticipantesPendentes);
+
+public record RotaResumoResponse(
+    Rota Rota,
+    int Confirmados,
+    int Pendentes,
+    int CapacidadeVan,
+    int OcupacaoMinimaVan,
+    int CapacidadeSpin,
+    bool VanPossivel,
+    int FaltamParaVan,
+    string Mensagem);
 
 public record DefinirResponsavelVanRequest(string Motorista, Guid ResponsavelId);
+
+public enum DestinoAlocacao
+{
+    Van,
+    Spin,
+    Fora
+}
+
+public record MoverParticipantesRequest(
+    List<Guid> ParticipanteIds,
+    DestinoAlocacao Destino,
+    Guid? DestinoId);
+
+public record CriarVanRequest(Rota Rota);
+
+public record CriarSpinRequest(Rota Rota);

@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, apiErrorMessage } from '../api/client';
-import type { Grupo, Participante, ParticipanteRequest } from '../types';
+import type { Grupo, Participante, ParticipanteRequest, Rota } from '../types';
+
+const ROTAS: Rota[] = ['Quitandinha', 'Bingen'];
 
 export default function ParticipantesPage() {
   const [participantes, setParticipantes] = useState<Participante[]>([]);
   const [grupos, setGrupos] = useState<Grupo[]>([]);
   const [nome, setNome] = useState('');
   const [whatsApp, setWhatsApp] = useState('');
+  const [rota, setRota] = useState<Rota | ''>('');
   const [grupoId, setGrupoId] = useState('');
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [erro, setErro] = useState('');
@@ -39,6 +42,7 @@ export default function ParticipantesPage() {
   function limpar() {
     setNome('');
     setWhatsApp('');
+    setRota('');
     setGrupoId('');
     setEditandoId(null);
   }
@@ -47,17 +51,46 @@ export default function ParticipantesPage() {
     setEditandoId(participante.id);
     setNome(participante.nome);
     setWhatsApp(participante.whatsApp);
-    setGrupoId(participante.grupoId);
+    setRota(participante.rota);
+    setGrupoId(participante.grupoId ?? '');
   }
 
-  function nomeDoGrupo(id: string): string {
+  function trocarRota(novaRota: Rota | '') {
+    setRota(novaRota);
+
+    if (!novaRota) {
+      setGrupoId('');
+      return;
+    }
+
+    const grupoAtual = grupos.find((grupo) => grupo.id === grupoId);
+
+    if (grupoAtual && grupoAtual.rota !== novaRota) {
+      setGrupoId('');
+    }
+  }
+
+  function nomeDoGrupo(id: string | null): string {
+    if (!id) {
+      return '—';
+    }
+
     return grupos.find((grupo) => grupo.id === id)?.nome ?? '—';
   }
 
   async function salvar(event: FormEvent) {
     event.preventDefault();
 
-    const payload: ParticipanteRequest = { nome, whatsApp, grupoId };
+    if (!rota) {
+      return;
+    }
+
+    const payload: ParticipanteRequest = {
+      nome,
+      whatsApp,
+      rota,
+      grupoId: grupoId || null,
+    };
 
     try {
       if (editandoId) {
@@ -82,6 +115,8 @@ export default function ParticipantesPage() {
     }
   }
 
+  const gruposDaRota = rota ? grupos.filter((grupo) => grupo.rota === rota) : [];
+
   return (
     <section>
       <h1>Participantes</h1>
@@ -105,19 +140,37 @@ export default function ParticipantesPage() {
         </label>
 
         <label>
-          Grupo
-          <select value={grupoId} onChange={(event) => setGrupoId(event.target.value)} required>
+          Rota
+          <select
+            value={rota}
+            onChange={(event) => trocarRota(event.target.value as Rota | '')}
+            required
+          >
             <option value="">Selecione…</option>
-            {grupos.map((grupo) => (
+            {ROTAS.map((opcao) => (
+              <option key={opcao} value={opcao}>
+                {opcao}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label>
+          Grupo (opcional)
+          <select value={grupoId} onChange={(event) => setGrupoId(event.target.value)}>
+            <option value="">Sem grupo</option>
+            {gruposDaRota.map((grupo) => (
               <option key={grupo.id} value={grupo.id}>
-                {grupo.nome} ({grupo.rota})
+                {grupo.nome}
               </option>
             ))}
           </select>
         </label>
 
         <div className="acoes">
-          <button type="submit">{editandoId ? 'Salvar' : 'Criar'}</button>
+          <button type="submit" disabled={!rota}>
+            {editandoId ? 'Salvar' : 'Criar'}
+          </button>
           {editandoId && (
             <button type="button" onClick={limpar}>Cancelar</button>
           )}
@@ -132,6 +185,7 @@ export default function ParticipantesPage() {
             <tr>
               <th>Nome</th>
               <th>WhatsApp</th>
+              <th>Rota</th>
               <th>Grupo</th>
               <th>Ações</th>
             </tr>
@@ -139,7 +193,7 @@ export default function ParticipantesPage() {
           <tbody>
             {participantes.length === 0 && (
               <tr>
-                <td colSpan={4}>Nenhum participante cadastrado.</td>
+                <td colSpan={5}>Nenhum participante cadastrado.</td>
               </tr>
             )}
 
@@ -147,6 +201,7 @@ export default function ParticipantesPage() {
               <tr key={participante.id}>
                 <td>{participante.nome}</td>
                 <td>{participante.whatsApp}</td>
+                <td>{participante.rota}</td>
                 <td>{nomeDoGrupo(participante.grupoId)}</td>
                 <td className="acoes">
                   <button type="button" onClick={() => editar(participante)}>Editar</button>

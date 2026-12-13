@@ -1,6 +1,7 @@
 using CaronaAlvinegra.Application.Interfaces;
 using CaronaAlvinegra.Application.Services;
 using CaronaAlvinegra.Domain.Entities;
+using CaronaAlvinegra.Domain.Enums;
 
 namespace CaronaAlvinegra.Domain.Tests;
 
@@ -59,6 +60,12 @@ public class PagamentoServiceTests
         public Task<Participante?> GetByIdAsync(Guid id) =>
             Task.FromResult(Participantes.FirstOrDefault(p => p.Id == id));
 
+        public Task<List<Participante>> GetByIdsAsync(IEnumerable<Guid> ids)
+        {
+            var lista = ids.ToList();
+            return Task.FromResult(Participantes.Where(p => lista.Contains(p.Id)).ToList());
+        }
+
         public Task<List<Participante>> GetAllAsync(Guid? grupoId = null) =>
             Task.FromResult(grupoId.HasValue
                 ? Participantes.Where(p => p.GrupoId == grupoId.Value).ToList()
@@ -101,7 +108,7 @@ public class PagamentoServiceTests
 
     private static Participante CriarParticipante(FakeParticipanteRepository participantes)
     {
-        var participante = new Participante("Jones", "24999999999", Guid.NewGuid());
+        var participante = new Participante("Jones", "24999999999", Rota.Quitandinha);
         participantes.Participantes.Add(participante);
         return participante;
     }

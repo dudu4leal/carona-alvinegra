@@ -72,7 +72,11 @@ export default function PagamentosPage() {
     void carregarPagamentos(jogoId);
   }, [jogoId, carregarPagamentos]);
 
-  function nomeDoGrupo(id: string): string {
+  function nomeDoGrupo(id: string | null): string {
+    if (!id) {
+      return '—';
+    }
+
     return grupos.find((grupo) => grupo.id === id)?.nome ?? '—';
   }
 

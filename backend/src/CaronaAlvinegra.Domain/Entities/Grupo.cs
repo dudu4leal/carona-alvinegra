@@ -23,6 +23,9 @@ public class Grupo
 
     public void Atualizar(string nome, Rota rota)
     {
+        if (_participantes.Any(p => p.Rota != rota))
+            throw new DomainException("Não é possível mudar a rota: há participantes com rota diferente.");
+
         Nome = ValidarNome(nome);
         Rota = rota;
     }
@@ -39,6 +42,9 @@ public class Grupo
     {
         if (_participantes.Count >= CapacidadeMaxima)
             throw new DomainException($"Grupo já atingiu a capacidade máxima de {CapacidadeMaxima} participantes.");
+
+        if (participante.Rota != Rota)
+            throw new DomainException("Rota do participante deve ser a mesma do grupo.");
 
         _participantes.Add(participante);
     }

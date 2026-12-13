@@ -36,4 +36,10 @@ public class AlocacaoRepository : IAlocacaoRepository
     }
 
     public Task SaveChangesAsync() => _context.SaveChangesAsync();
+
+    // Van/spin novas em uma Alocacao já rastreada precisam de estado explícito:
+    // a descoberta automática por navegação marcaria a entidade com chave preenchida como Modified.
+    public void AddVan(VanAlocada van) => _context.Set<VanAlocada>().Add(van);
+
+    public void AddSpin(SpinAlocado spin) => _context.Set<SpinAlocado>().Add(spin);
 }
