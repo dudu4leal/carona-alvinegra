@@ -440,29 +440,49 @@ export type DestinoAlocacao = 'Van' | 'Spin' | 'Fora';
 
 ### Frontend: `AlocacaoPage`
 
+**Dependência:** `@dnd-kit/core` (arrastar com toque e mouse). Não há estado de drag no backend.
+
 **Estrutura de renderização:**
 
 ```
-<select jogo> <button Alocar> <button Nova van> <button Nova spin>
+<select jogo> <button Alocar> <select rota> <button Nova van> <button Nova spin>
+<DndContext sensors={Pointer(6px) + Keyboard} collision=pointerWithin
+            onDragStart onDragEnd onDragCancel>
 para cada rota (= união das rotas de resumo e de alocacoes, ordenada):
   <article>
     <h2>Rota {rota}</h2>
-    <p>{resumo.mensagem}</p>                       // "Sem confirmados…", "faltam 5…", "van possível"
+    <p>{resumo.mensagem}</p>
     <p>Confirmados {n} · Pendentes {n} · Faltam {n} para van</p>
-    para cada van:
-      <h3>Van {i} ({rota}) — {ocupacao}/15</h3>
-      <ol> {participantes.map((p, i) => <li>{i+1}. {p.nome}{p.id === responsavelId ? ' (Resp)' : ''}</li>)} </ol>
-      <select responsável> <input motorista> <button Salvar> <button Remover van>
-      <div> Mover: <select participante> <select destino> </div>
-    se não houver van: <p>Nenhuma van nesta rota.</p>
-    se spin:
-      <h3>Spin ({rota}) — {ocupacao}/6</h3> <ol>nomes</ol> <button Remover spin>
-      <div> Mover: ... </div>
-    senão: (botão "Nova spin" já disponível no topo)
-    <h3>Não alocados</h3>
-      pendentes: {nome} — sem pagamento
-      escalados: {nome} — escalado  (com select de destino)
+    <div class="quadro">                       // grid auto-fit minmax(230px, 1fr)
+      para cada van: <Coluna droppable id="van:{id}" data={rota, 'van', ocupacao, 15}>
+        <h4>Van {i} · {ocupacao}/15</h4>
+        <ul> cada ocupante é <PessoaArrastavel id={participanteId} data={rota, "van:{id}"}> </ul>
+        <label motorista> <label responsável> <button Salvar> <button Remover van>
+      se spin: <Coluna droppable id="spin:{id}" data={rota, 'spin', ocupacao, 6}>
+        <h4>Spin · {ocupacao}/6</h4> <ul> pessoas arrastáveis </ul> <button Remover spin>
+      <Coluna droppable id="fora:{rota}" data={rota, 'fora', 0, 0}>
+        <h4>Não alocados</h4>
+        escalados (arrastáveis, marca "escalado") + seletor "Mover grupo inteiro…"
+        pendentes (não arrastáveis, marca "sem pagamento")
+    </div>
 ```
+
+**Componentes de drag:**
+
+- `PessoaArrastavel({ id, rota, containerId })` — `useDraggable`; `data = { rota, containerId }`.
+  Transform aplicado via `translate3d`, `touch-action: none` no CSS, `opacity: .45` durante o arrasto.
+- `Coluna({ id, dados })` — `useDroppable`; calcula validade comparando com o arrasto ativo:
+  válido se `arrasto.rota === dados.rota && !ehOrigem && (tipo === 'fora' || ocupacao < capacidade)`.
+  Classes: `alvo-disponivel` (válido), `alvo-bloqueado` (inválido), `alvo-valido`/`alvo-invalido` quando
+  `isOver`. A coluna de origem fica neutra.
+
+**`onDragEnd` (ordem exata):**
+
+1. sem `over` ou `over.id === origem` → não faz nada;
+2. `destino.rota !== origem.rota` → `setErro('Participante de outra rota.')` e retorna;
+3. `tipo !== 'fora' && ocupacao >= capacidade` → `setErro('Van lotada: capacidade 15.')` ou
+   `Spin lotada: capacidade 6.` e retorna (sem requisição);
+4. caso contrário, `POST /alocacao/mover` com `participanteIds: [id]`.
 
 **Mutações:** todas chamam a API e, em sucesso, refazem `Promise.all([alocacao, resumo])`.
 `window.confirm` em: `Alocar` (quando já existe van/spin), `Remover van`, `Remover spin`.

@@ -126,9 +126,11 @@ um participante sem grupo (unidade de 1).
 
 - [ ] Para cada rota com alocação ou resumo, exibe um cartão com a `Mensagem` do resumo e
       `Confirmados`/`Pendentes`/`Faltam para van`.
-- [ ] Cada van exibe `Van N (Rota) — {ocupacao}/{15}` e a lista numerada `1. Nome` de todos os ocupantes,
-      com sufixo `(Resp)` no responsável.
-- [ ] A spin exibe `Spin (Rota) — {ocupacao}/6` e a lista numerada de nomes.
+- [ ] Vans, spin e o bloco `Não alocados` são renderizados **lado a lado** em um grid responsivo
+      (`repeat(auto-fit, minmax(230px, 1fr))`), empilhando no celular.
+- [ ] Cada van exibe `Van N · {ocupacao}/15` e a lista de ocupantes (sem numeração; a ordem reflete
+      `ParticipanteIds`), com sufixo `Resp` no responsável.
+- [ ] A spin exibe `Spin · {ocupacao}/6` e a lista de nomes.
 - [ ] Existe um bloco `Não alocados` por rota com: pendentes de pagamento (nome + `sem pagamento`) e
       confirmados fora de van/spin (nome + `escalado`).
 - [ ] Se a rota não tem van e não tem spin, a tela diz explicitamente
@@ -181,6 +183,18 @@ um participante sem grupo (unidade de 1).
 - [ ] A resposta é a lista completa `AlocacaoResponse[]` do jogo (mesmo contrato do `GET`).
 - [ ] Mover grupo inteiro é feito pelo frontend enviando todos os `participanteIds` do grupo num único POST.
 - [ ] Testes de unidade cobrem: mover para van lotada, rota divergente, mover para fora e limpar responsável.
+- [ ] **Arrastar e soltar:** cada ocupante (van, spin ou `escalado`) é arrastável para qualquer van, spin
+      ou para `Não alocados` da **mesma rota**, usando `@dnd-kit/core` com `PointerSensor`
+      (`activationConstraint.distance = 6`, funciona em toque e mouse) e `KeyboardSensor`.
+- [ ] O drop é **bloqueado no cliente, sem requisição**, quando o destino está lotado
+      (`Van lotada: capacidade 15.` / `Spin lotada: capacidade 6.`) ou é de outra rota
+      (`Participante de outra rota.`); a mensagem aparece no aviso de erro da página.
+- [ ] Feedback visual durante o arrasto: destino válido com borda verde, inválido com borda vermelha,
+      origem neutra; pessoa arrastada fica semitransparente.
+- [ ] Pendentes de pagamento **não** são arrastáveis.
+- [ ] O backend continua validando capacidade e rota (defesa em profundidade); o bloqueio no cliente é UX,
+      não a única barreira.
+- [ ] Mover grupo inteiro permanece no seletor `Mover grupo inteiro…` (grupo não é arrastável).
 
 ### FR-010: Recalcular descarta ajustes manuais (com confirmação)
 
