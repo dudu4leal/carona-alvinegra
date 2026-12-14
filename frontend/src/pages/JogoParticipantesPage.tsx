@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
+import TabelaRolavel from '../components/TabelaRolavel';
 import {
   api,
   apiErrorMessage,
@@ -8,6 +9,7 @@ import {
   desconvocarParticipante,
   obterConvocados,
 } from '../api/client';
+import { contarConvocadosPorGrupo } from '../lib/convocacao';
 import type { Convocado, Grupo, Jogo, Participante } from '../types';
 
 export default function JogoParticipantesPage() {
@@ -69,19 +71,10 @@ export default function JogoParticipantesPage() {
     [grupos],
   );
 
-  const contagemPorGrupo = useMemo(() => {
-    const contagem = new Map<string, number>();
-
-    for (const convocado of convocados) {
-      if (!convocado.grupoId) {
-        continue;
-      }
-
-      contagem.set(convocado.grupoId, (contagem.get(convocado.grupoId) ?? 0) + 1);
-    }
-
-    return contagem;
-  }, [convocados]);
+  const contagemPorGrupo = useMemo(
+    () => contarConvocadosPorGrupo(convocados),
+    [convocados],
+  );
 
   function nomeDoGrupo(idGrupo: string | null): string {
     if (!idGrupo) {
@@ -145,7 +138,7 @@ export default function JogoParticipantesPage() {
     return (
       <section>
         <h1>Participantes do jogo</h1>
-        <p>Carregando…</p>
+        <p className="carregando">Carregando…</p>
       </section>
     );
   }
@@ -168,7 +161,7 @@ export default function JogoParticipantesPage() {
         </button>
       </div>
 
-      <table>
+      <TabelaRolavel>
         <thead>
           <tr>
             <th>Vai</th>
@@ -181,7 +174,7 @@ export default function JogoParticipantesPage() {
         <tbody>
           {participantes.length === 0 && (
             <tr>
-              <td colSpan={5}>Nenhum participante cadastrado.</td>
+              <td colSpan={5} className="vazio">Nenhum participante cadastrado.</td>
             </tr>
           )}
 
@@ -211,7 +204,7 @@ export default function JogoParticipantesPage() {
             );
           })}
         </tbody>
-      </table>
+      </TabelaRolavel>
     </section>
   );
 }

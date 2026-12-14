@@ -1,11 +1,12 @@
 import CabecalhoPagina from '../components/CabecalhoPagina';
+import TabelaRolavel from '../components/TabelaRolavel';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { api, apiErrorMessage } from '../api/client';
 import CabecalhoOrdenavel from '../components/CabecalhoOrdenavel';
-import { useOrdenacao } from '../hooks/useOrdenacao';
+import { compararPorNome, useOrdenacao } from '../hooks/useOrdenacao';
 import type { Grupo, GrupoRequest, Rota } from '../types';
 
 const ROTAS: Rota[] = ['Quitandinha', 'Bingen'];
@@ -39,19 +40,16 @@ export default function GruposPage() {
   }, [carregar]);
 
   const comparar = useCallback((a: Grupo, b: Grupo, campo: CampoGrupo) => {
-    const porNome = () =>
-      a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' });
-
     switch (campo) {
       case 'rota':
-        return a.rota.localeCompare(b.rota, 'pt-BR') || porNome();
+        return a.rota.localeCompare(b.rota, 'pt-BR');
 
       case 'participantes':
-        return a.participantes.length - b.participantes.length || porNome();
+        return a.participantes.length - b.participantes.length;
 
       case 'nome':
       default:
-        return porNome();
+        return compararPorNome(a, b);
     }
   }, []);
 
@@ -59,6 +57,7 @@ export default function GruposPage() {
     grupos,
     comparar,
     'nome',
+    compararPorNome,
   );
 
   function limpar() {
@@ -130,9 +129,9 @@ export default function GruposPage() {
       </form>
 
       {carregando ? (
-        <p>Carregando…</p>
+        <p className="carregando">Carregando…</p>
       ) : (
-        <table>
+        <TabelaRolavel>
           <thead>
             <tr>
               <CabecalhoOrdenavel
@@ -162,7 +161,7 @@ export default function GruposPage() {
           <tbody>
             {ordenados.length === 0 && (
               <tr>
-                <td colSpan={4}>Nenhum grupo cadastrado.</td>
+                <td colSpan={4} className="vazio">Nenhum grupo cadastrado.</td>
               </tr>
             )}
 
@@ -171,22 +170,24 @@ export default function GruposPage() {
                 <td>{grupo.nome}</td>
                 <td><span className="selo selo-rota">{grupo.rota}</span></td>
                 <td>{grupo.participantes.length}</td>
-                <td className="acoes">
-                  <button type="button" onClick={() => navigate(`/grupos/${grupo.id}`)}>
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    className="perigo"
-                    onClick={() => void excluir(grupo)}
-                  >
-                    Excluir
-                  </button>
+                <td>
+                  <div className="acoes">
+                    <button type="button" onClick={() => navigate(`/grupos/${grupo.id}`)}>
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="perigo"
+                      onClick={() => void excluir(grupo)}
+                    >
+                      Excluir
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </TabelaRolavel>
       )}
     </section>
   );

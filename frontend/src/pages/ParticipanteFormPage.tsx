@@ -124,7 +124,7 @@ export default function ParticipanteFormPage() {
       {erro && <p className="erro">{erro}</p>}
 
       {carregando ? (
-        <p>Carregando…</p>
+        <p className="carregando">Carregando…</p>
       ) : (
         <form onSubmit={(event) => void salvar(event)} className="formulario">
           <label>

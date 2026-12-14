@@ -1,4 +1,5 @@
 import CabecalhoPagina from '../components/CabecalhoPagina';
+import TabelaRolavel from '../components/TabelaRolavel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, apiErrorMessage, obterConvocados } from '../api/client';
 import type { Convocado, DesmarcarPagamento, Grupo, Jogo, Pagamento } from '../types';
@@ -153,13 +154,13 @@ export default function PagamentosPage() {
       {aviso && <p className="aviso">{aviso}</p>}
 
       {carregando ? (
-        <p>Carregando…</p>
+        <p className="carregando">Carregando…</p>
       ) : !jogoId ? (
-        <p>Selecione um jogo para ver os pagamentos.</p>
+        <p className="vazio">Selecione um jogo para ver os pagamentos.</p>
       ) : convocados.length === 0 ? (
-        <p>Nenhum participante convocado para este jogo.</p>
+        <p className="vazio">Nenhum participante convocado para este jogo.</p>
       ) : (
-        <table>
+        <TabelaRolavel>
           <thead>
             <tr>
               <th>Participante</th>
@@ -179,30 +180,32 @@ export default function PagamentosPage() {
                   <td>{convocado.rota}</td>
                   <td>{nomeDoGrupo(convocado.grupoId)}</td>
                   <td><span className={pago ? 'selo selo-pago' : 'selo selo-nao-pago'}>{pago ? 'Pago' : 'Não pago'}</span></td>
-                  <td className="acoes">
-                    {pago ? (
-                      <button
-                        type="button"
-                        disabled={processando}
-                        onClick={() => void desmarcar(convocado.participanteId)}
-                      >
-                        Desmarcar
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={processando}
-                        onClick={() => void marcar(convocado.participanteId)}
-                      >
-                        Marcar pago
-                      </button>
-                    )}
+                  <td>
+                    <div className="acoes">
+                      {pago ? (
+                        <button
+                          type="button"
+                          disabled={processando}
+                          onClick={() => void desmarcar(convocado.participanteId)}
+                        >
+                          Desmarcar
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={processando}
+                          onClick={() => void marcar(convocado.participanteId)}
+                        >
+                          Marcar pago
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );
             })}
           </tbody>
-        </table>
+        </TabelaRolavel>
       )}
     </section>
   );

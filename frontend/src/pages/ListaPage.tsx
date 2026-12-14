@@ -97,11 +97,11 @@ export default function ListaPage() {
       {copiado && <p className="aviso">Lista copiada.</p>}
 
       {carregando ? (
-        <p>Carregando…</p>
+        <p className="carregando">Carregando…</p>
       ) : texto ? (
         <pre className="lista">{texto}</pre>
       ) : (
-        <p>Selecione um jogo e clique em "Gerar lista".</p>
+        <p className="vazio">Selecione um jogo e clique em "Gerar lista".</p>
       )}
     </section>
   );

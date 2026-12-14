@@ -101,17 +101,21 @@ alocação (ambos passam a depender dela); backend completo antes do frontend; t
 ### Task 7: Telas de convocação, vans e pagamentos
 
 **Objective:** Escolher quem vai, ver vans e pagar apenas convocados.
-**Requirements Covered:** FR-002, FR-004, FR-006
-**Design References:** "`JogoParticipantesPage`", "`JogoVansPage`", "`PagamentosPage`"
+**Requirements Covered:** FR-002, FR-003, FR-004, FR-006
+**Design References:** "`JogoParticipantesPage`", "`lib/convocacao.ts`", "`JogoVansPage`", "`AlocacaoPage`", "`PagamentosPage`"
 **Actions:**
 1. Adicionar `Convocado`/`ConvocarParticipantesRequest` em `types` e as chamadas de API em `client.ts`.
 2. Criar `JogoParticipantesPage` (`/jogos/:id/participantes`) com checkboxes e selo `Parcial (N/M)`.
 3. Criar `JogoVansPage` (`/jogos/:id/vans`) somente leitura.
 4. `PagamentosPage` passa a listar convocados; vazio com a mensagem específica.
 5. Registrar as rotas.
+6. `AlocacaoPage` carrega `GET /api/jogos/{id}/participantes` e avisa
+   `Grupo {nome} tem {N} de {M} convocados` nos grupos parcialmente convocados (FR-003).
+7. Extrair `contarConvocadosPorGrupo` para `lib/convocacao.ts` (usado pela convocação e pela alocação).
 **Validation:**
 - [ ] `grep -n "Nenhum participante convocado" frontend/src/pages/PagamentosPage.tsx` retorna 1.
 - [ ] `grep -n "Parcial" frontend/src/pages/JogoParticipantesPage.tsx` retorna 1.
+- [ ] `grep -n "de .* convocados" frontend/src/pages/AlocacaoPage.tsx` encontra o aviso de grupo parcial.
 - [ ] `npm run build` exit 0.
 **Status:** [x] done
 

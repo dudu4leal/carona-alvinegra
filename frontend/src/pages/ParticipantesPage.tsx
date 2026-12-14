@@ -1,10 +1,11 @@
 import CabecalhoPagina from '../components/CabecalhoPagina';
+import TabelaRolavel from '../components/TabelaRolavel';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, apiErrorMessage } from '../api/client';
 import CabecalhoOrdenavel from '../components/CabecalhoOrdenavel';
-import { useOrdenacao } from '../hooks/useOrdenacao';
+import { compararPorNome, useOrdenacao } from '../hooks/useOrdenacao';
 import type { Grupo, Participante, ParticipanteRequest, Rota } from '../types';
 
 const ROTAS: Rota[] = ['Quitandinha', 'Bingen'];
@@ -52,12 +53,9 @@ export default function ParticipantesPage() {
 
   const comparar = useCallback(
     (a: Participante, b: Participante, campo: CampoParticipante) => {
-      const porNome = () =>
-        a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' });
-
       switch (campo) {
         case 'rota':
-          return a.rota.localeCompare(b.rota, 'pt-BR') || porNome();
+          return a.rota.localeCompare(b.rota, 'pt-BR');
 
         case 'grupo': {
           const nomeA = a.grupoId ? grupoPorId.get(a.grupoId)?.nome ?? '' : '';
@@ -65,7 +63,7 @@ export default function ParticipantesPage() {
 
           // Participantes sem grupo vão para o fim na ordem crescente.
           if (!nomeA && !nomeB) {
-            return porNome();
+            return 0;
           }
 
           if (!nomeA) {
@@ -76,14 +74,12 @@ export default function ParticipantesPage() {
             return -1;
           }
 
-          return (
-            nomeA.localeCompare(nomeB, 'pt-BR', { sensitivity: 'base' }) || porNome()
-          );
+          return nomeA.localeCompare(nomeB, 'pt-BR', { sensitivity: 'base' });
         }
 
         case 'nome':
         default:
-          return porNome();
+          return compararPorNome(a, b);
       }
     },
     [grupoPorId],
@@ -93,6 +89,7 @@ export default function ParticipantesPage() {
     participantes,
     comparar,
     'nome',
+    compararPorNome,
   );
 
   function limpar() {
@@ -225,9 +222,9 @@ export default function ParticipantesPage() {
       </form>
 
       {carregando ? (
-        <p>Carregando…</p>
+        <p className="carregando">Carregando…</p>
       ) : (
-        <table>
+        <TabelaRolavel>
           <thead>
             <tr>
               <CabecalhoOrdenavel
@@ -258,7 +255,7 @@ export default function ParticipantesPage() {
           <tbody>
             {ordenados.length === 0 && (
               <tr>
-                <td colSpan={5}>Nenhum participante cadastrado.</td>
+                <td colSpan={5} className="vazio">Nenhum participante cadastrado.</td>
               </tr>
             )}
 
@@ -268,25 +265,27 @@ export default function ParticipantesPage() {
                 <td>{participante.whatsApp}</td>
                 <td><span className="selo selo-rota">{participante.rota}</span></td>
                 <td>{nomeDoGrupo(participante.grupoId)}</td>
-                <td className="acoes">
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/participantes/${participante.id}`)}
-                  >
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    className="perigo"
-                    onClick={() => void excluir(participante)}
-                  >
-                    Excluir
-                  </button>
+                <td>
+                  <div className="acoes">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/participantes/${participante.id}`)}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="perigo"
+                      onClick={() => void excluir(participante)}
+                    >
+                      Excluir
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </TabelaRolavel>
       )}
     </section>
   );

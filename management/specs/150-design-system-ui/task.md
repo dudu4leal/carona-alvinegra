@@ -20,9 +20,12 @@ Ordem justificada: tokens/componentes antes das telas; telas antes da validaçã
 1. Reescrever `frontend/src/index.css` com tokens, base, botões, formulários, tabelas, selos, cartões,
    avisos, estados, login, lista e quadro de alocação.
 2. Adicionar responsivo (≤820px) e `prefers-reduced-motion`.
+3. Manter **toda** cor em token: nenhuma cor crua fora do `:root` (tokens derivados para hover, bordas
+   semânticas, realces e halos).
 **Validation:**
 - [ ] `grep -n "\-\-gold" frontend/src/index.css` encontra o token.
 - [ ] `.selo-pago`, `.pagina-topo` e `.carregando` existem.
+- [ ] `awk '/^:root/,/^}/' frontend/src/index.css` contém todas as cores; nenhum `#hex`/`rgba()` fora dele.
 **Status:** [x] done
 
 ### Task 2: Componentes e navegação
@@ -42,15 +45,20 @@ Ordem justificada: tokens/componentes antes das telas; telas antes da validaçã
 ### Task 3: Aplicar nas telas
 
 **Objective:** Cabeçalhos com contexto e selos de status.
-**Requirements Covered:** FR-003, FR-006
-**Design References:** "Ajustes por tela"
+**Requirements Covered:** FR-003, FR-004, FR-005, FR-006, FR-008
+**Design References:** "Ajustes por tela", "`TabelaRolavel`"
 **Actions:**
 1. Trocar `h1` por `CabecalhoPagina` nas telas de Grupos, Participantes, Jogos, Pagamentos, Alocação e Lista.
 2. Selo de rota/código em Grupos, Participantes e Jogos.
 3. Selos pago/não pago em Pagamentos e convocação; `selo-parcial` no grupo incompleto.
+4. Tabelas dentro de `TabelaRolavel` (rolagem no contêiner, colunas alinhadas no celular) e ações da
+   tabela dentro de `<div class="acoes">` para o botão compacto de `td .acoes button` (FR-004).
+5. Estados: `.carregando` em todo carregamento e `.vazio` em todo estado vazio (FR-008).
 **Validation:**
 - [ ] `grep -rn "CabecalhoPagina" frontend/src/pages | wc -l` ≥ 6.
 - [ ] `grep -rn "selo-pago" frontend/src/pages | wc -l` ≥ 2.
+- [ ] `grep -rln "className=\"carregando\"" frontend/src/pages | wc -l` = 11.
+- [ ] `grep -rln "className=\"vazio\"" frontend/src/pages | wc -l` ≥ 6.
 **Status:** [x] done
 
 ### Task 4: Build e deploy local

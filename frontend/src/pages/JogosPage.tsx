@@ -1,4 +1,5 @@
 import CabecalhoPagina from '../components/CabecalhoPagina';
+import TabelaRolavel from '../components/TabelaRolavel';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -134,9 +135,9 @@ export default function JogosPage() {
       </form>
 
       {carregando ? (
-        <p>Carregando…</p>
+        <p className="carregando">Carregando…</p>
       ) : (
-        <table>
+        <TabelaRolavel>
           <thead>
             <tr>
               <th>Código</th>
@@ -150,7 +151,7 @@ export default function JogosPage() {
           <tbody>
             {jogos.length === 0 && (
               <tr>
-                <td colSpan={6}>Nenhum jogo cadastrado.</td>
+                <td colSpan={6} className="vazio">Nenhum jogo cadastrado.</td>
               </tr>
             )}
 
@@ -161,31 +162,33 @@ export default function JogosPage() {
                 <td>{formatarData(jogo.data)}</td>
                 <td>{jogo.horarioSaida.slice(0, 5)}</td>
                 <td>{jogo.pontoEmbarque}</td>
-                <td className="acoes">
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/jogos/${jogo.id}/participantes`)}
-                  >
-                    Participantes
-                  </button>
-                  <button type="button" onClick={() => navigate(`/jogos/${jogo.id}/vans`)}>
-                    Ver vans
-                  </button>
-                  <button type="button" onClick={() => navigate(`/jogos/${jogo.id}`)}>
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    className="perigo"
-                    onClick={() => void excluir(jogo)}
-                  >
-                    Excluir
-                  </button>
+                <td>
+                  <div className="acoes">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/jogos/${jogo.id}/participantes`)}
+                    >
+                      Participantes
+                    </button>
+                    <button type="button" onClick={() => navigate(`/jogos/${jogo.id}/vans`)}>
+                      Ver vans
+                    </button>
+                    <button type="button" onClick={() => navigate(`/jogos/${jogo.id}`)}>
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="perigo"
+                      onClick={() => void excluir(jogo)}
+                    >
+                      Excluir
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </TabelaRolavel>
       )}
     </section>
   );

@@ -18,10 +18,14 @@ Nenhum endpoint novo. Criação continua inline nas listas.
 ```ts
 export type Direcao = 'asc' | 'desc';
 
+// Desempate padrão das duas listas: nome crescente, ignorando acento e caixa.
+export function compararPorNome(a: { nome: string }, b: { nome: string }): number;
+
 export function useOrdenacao<T, C extends string>(
   itens: T[],
   comparar: (a: T, b: T, campo: C) => number,
   campoInicial: C,
+  desempatar?: (a: T, b: T) => number,
 ): {
   ordenados: T[];
   campo: C;
@@ -32,8 +36,10 @@ export function useOrdenacao<T, C extends string>(
 
 **Internal Logic:**
 
-- `ordenados = [...itens].sort((a, b) => comparar(a, b, campo) * (direcao === 'asc' ? 1 : -1))`, em `useMemo`
-  com deps `[itens, comparar, campo, direcao]`;
+- `ordenados = [...itens].sort((a, b) => comparar(a, b, campo) * fator || desempatar?.(a, b) || 0)`, em
+  `useMemo` com deps `[itens, comparar, campo, direcao, desempatar]`, onde `fator = direcao === 'asc' ? 1 : -1`;
+- a direção multiplica **apenas o critério principal**: o `desempatar` roda depois e é sempre crescente
+  (FR-001: "empates desempatados por `Nome` crescente");
 - `ordenarPor(novo)`: se `novo === campo` alterna `direcao`; senão `setCampo(novo)` + `setDirecao('asc')`;
 - não muta o array recebido.
 
@@ -49,8 +55,9 @@ function CabecalhoOrdenavel<C extends string>(props: {
 }): JSX.Element;
 ```
 
-Renderiza `<th aria-sort={...}><button type="button" className="ordenar">{label} {seta}</button></th>`,
-com `seta = ativo ? (asc ? '▲' : '▼') : '↕'`.
+Renderiza `<th aria-sort="ascending"|"descending"|"none"><button type="button" className="ordenar">{label}
+<span aria-hidden="true">{seta}</span></button></th>`, com `seta = ativo ? (asc ? '▲' : '▼') : '↕'`.
+A seta fica em `aria-hidden` porque o estado já é comunicado por `aria-sort`.
 
 ### `frontend/src/pages/ParticipantesPage.tsx` (editar)
 
@@ -62,10 +69,14 @@ com `seta = ativo ? (asc ? '▲' : '▼') : '↕'`.
 - Comparador (memoizado com `grupoPorId`):
 
 ```
-nome:        a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' })
-rota:        a.rota.localeCompare(b.rota, 'pt-BR') || compararPorNome
-grupo:       nomeDoGrupo(a) vs nomeDoGrupo(b), 'sem grupo' por último, || compararPorNome
+nome:        compararPorNome(a, b)
+rota:        a.rota.localeCompare(b.rota, 'pt-BR')
+grupo:       nomeDoGrupo(a) vs nomeDoGrupo(b) (localeCompare pt-BR base),
+             'sem grupo' por último na ordem crescente, 0 quando ambos sem grupo
 ```
+
+Desempate (4º argumento do hook): `compararPorNome`. Os comparadores devolvem **só** o critério principal;
+quem desempata é o hook, sempre crescente.
 
 ### `frontend/src/pages/GruposPage.tsx` (editar)
 
@@ -76,10 +87,12 @@ grupo:       nomeDoGrupo(a) vs nomeDoGrupo(b), 'sem grupo' por último, || compa
 - Comparador:
 
 ```
-nome:          localeCompare pt-BR base
-rota:          rota compare || nome compare
-participantes: a.participantes.length - b.participantes.length || nome compare
+nome:          compararPorNome(a, b)
+rota:          a.rota.localeCompare(b.rota, 'pt-BR')
+participantes: a.participantes.length - b.participantes.length
 ```
+
+Desempate (4º argumento do hook): `compararPorNome`.
 
 ### `frontend/src/pages/ParticipanteFormPage.tsx` (novo)
 
@@ -114,7 +127,12 @@ Adicionar, dentro do `Layout` protegido:
 ```css
 th .ordenar { all: unset; cursor: pointer; display: inline-flex; gap: .25rem; align-items: center; font-weight: 600; }
 th .ordenar:hover { text-decoration: underline; }
+/* `all: unset` zera o anel global de :focus-visible; o botão precisa de foco visível. */
+th .ordenar:focus-visible { box-shadow: var(--anel); }
 ```
+
+> O Spec 150 substitui os valores visuais acima (tokens, caixa alta, hover por cor). O que o Spec 130 fixa é:
+> seta, `aria-sort`, `cursor: pointer` e foco visível no botão de ordenação.
 
 ## Data Flow
 

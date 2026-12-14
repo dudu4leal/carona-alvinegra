@@ -70,7 +70,8 @@ Task<bool?> RemoverAsync(Guid jogoId, Guid participanteId);
 **Ordem exata:**
 
 - `ListarAsync`: jogo inexistente → `null`; `ids = GetParticipanteIdsAsync`; participantes por `GetByIdsAsync`;
-  pagamentos do jogo → `pago` por participante; ordena por `Nome` (pt-BR, base).
+  pagamentos do jogo → `pago` por participante; ordena por `Nome` com
+  `StringComparer.Create(CultureInfo.GetCultureInfo("pt-BR"), ignoreCase: true)` (pt-BR, ignorando caixa).
 - `AdicionarAsync`: jogo inexistente → `null`; `ids` distintos, vazio → `DomainException("Informe ao menos um participante.")`;
   todos existem em `GetByIdsAsync` senão `DomainException("Participante não encontrado.")`; para cada id sem
   vínculo, `AddAsync`; `SaveChangesAsync`; retorna `ListarAsync`.
@@ -179,9 +180,16 @@ export interface ConvocarParticipantesRequest { participanteIds: string[]; }
 
 - Carrega `GET /api/jogos/{id}`, `GET /api/participantes`, `GET /api/grupos`, `GET /api/jogos/{id}/participantes`.
 - Tabela com checkbox por pessoa (`checked = convocado`), `Nome`, `Rota`, `Grupo`, `Pago`, selo `Parcial (N/M)`.
+- `N` = convocados do grupo (helper compartilhado `contarConvocadosPorGrupo`), `M` = `grupo.participantes.length`;
+  selo só quando `0 < N < M`.
 - `alternar(participante)`: se convocado → `DELETE`; senão → `POST { participanteIds: [id] }`; recarrega convocados.
 - Erro de remoção de pago exibido no aviso da página.
 - Cabeçalho: `BOTFLA26 — Flamengo`, `N convocados`, link `Voltar`.
+
+### Frontend: `lib/convocacao.ts` (novo)
+
+- `contarConvocadosPorGrupo(convocados): Map<string, number>` — quantos convocados cada grupo tem no jogo.
+- Consumido por `JogoParticipantesPage` (selo `Parcial (N/M)`) e `AlocacaoPage` (aviso de grupo parcial).
 
 ### Frontend: `JogoVansPage` (novo)
 
@@ -189,6 +197,15 @@ export interface ConvocarParticipantesRequest { participanteIds: string[]; }
 - Render somente leitura: por rota, `mensagem`; colunas com `Van N · x/15` e nomes numerados, `Spin · x/6`;
   bloco `Não alocados` (escalados + pendentes).
 - Sem drag, sem selects; botão `Editar alocação` → `/alocacao`.
+
+### Frontend: `AlocacaoPage` (editar)
+
+- Carrega, junto de `obterAlocacao(id)` e `obterResumo(id)`, `obterConvocados(id)` (FR-003).
+- `gruposParciais` (memo): para cada grupo com `0 < N < M` convocados, guarda `{ id, rota, nome, convocados, total }`,
+  onde `N = contarConvocadosPorGrupo(convocados).get(grupo.id)` e `M = grupo.participantes.length`.
+- Em cada cartão de rota, antes das vans/spin, renderiza um `<p className="aviso">`
+  `Grupo {nome} tem {N} de {M} convocados` para os `gruposParciais` daquela rota.
+- Nenhuma mutação nova: o restante da tela continua igual ao Spec 120.
 
 ### Frontend: `PagamentosPage`
 
