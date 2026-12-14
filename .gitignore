@@ -12,6 +12,9 @@ templates/
 .dscode/
 package-lock.json
 
+# Script local de diagnóstico do NuGet (workaround do L1 em lessons.md) — não é produto.
+test_nuget.bat
+
 # Licença e NOTICE pertencem à ferramenta DsCode (lessweb/deepcode-cli),
 # não ao produto Carona Alvinegra. Remover estas duas linhas caso queira
 # manter uma licença própria no repo.
