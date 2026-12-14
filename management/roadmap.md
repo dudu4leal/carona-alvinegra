@@ -39,6 +39,11 @@
 | 180 | copiloto-operacao | audited | V9, ADR-006 |
 | 190 | chat-biriba | implemented | V9 |
 | 200 | biriba-avancado | implemented | V9, ADR-006 |
+| 210 | dia-do-jogo | verified | V10 |
+| 211 | checkin-embarque | verified | V10 (child of 210) |
+| 212 | pwa-offline | verified | V10 (child of 210) |
+| 220 | adversarios-competicoes | verified | V11 |
+| 230 | previsao-demanda | verified | V12 |
 
 > Backlog ainda **não especificado** (ideias de produto, IA e melhorias): `management/ideias-futuras/ideias.md`.
 
@@ -67,4 +72,11 @@
                                                   └─> 180 (copiloto-operacao) [depende de 120, 140, 150, 170]
                                                         └─> 190 (chat-biriba) [depende de 150, 170, 180; nova UI de chat no frontend]
                                                               └─> 200 (biriba-avancado) [depende de 170, 180, 190; perguntas, memória, atalhos e mais ações]
+
+210 (dia-do-jogo) [depende de 120, 140, 150, 190; check-in de embarque + PWA offline]
+  ├─> 211 (checkin-embarque) [depende de 120, 140, 150, 190; tela "Dia do jogo" + API de check-in]
+  └─> 212 (pwa-offline)    [depende de 211; instalável, service worker, fila local e sync]
+
+220 (adversarios-competicoes) [depende de 20, 50, 80, 90; supersede o texto livre de competição/adversário em 20/50/80]
+  └─> 230 (previsao-demanda) [depende de 220, 211 (checkin-embarque) como rótulo, 180/190 (consulta no Biriba)]
 ```

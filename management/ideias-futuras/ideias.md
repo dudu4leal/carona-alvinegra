@@ -5,6 +5,8 @@
 **Contexto:** após o Spec 160 (mover pessoa manualmente para van/spin de outra rota).
 **Como usar:** escolher um item, escrever `requirements → design → task` em `management/specs/` e registrar no `management/roadmap.md`.
 
+> **Atualização 2026-12-14:** o item *Modo dia do jogo / check-in de embarque* foi promovido a spec: **211 (checkin-embarque)** criado e **212 (pwa-offline)** planejado, sob o guarda-chuva **210 (dia-do-jogo)** — value block **V10**. O item *Previsão de demanda* está em discussão para virar o próximo spec (220).
+
 ---
 
 ## 1. Opinião sobre "IA que faz a alocação"

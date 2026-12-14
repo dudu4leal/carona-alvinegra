@@ -70,3 +70,18 @@ O Jones ganha duas assistências opcionais com LLM, sempre em volta do motor det
 O LLM apenas **interpreta e explica**; o `Alocador` determinístico continua decidindo. Nomes de pessoas e grupos são **pseudonimizados** antes de sair do backend, o provider é configurado por variável de ambiente (OpenAI-compatible, com degradação graciosa) e o sistema continua funcionando normalmente sem IA configurada. No frontend, explicação e copiloto ficam no painel lateral de chat **Biriba** (botão "Situação" + conversa por mensagens). O Biriba também responde perguntas sobre o jogo, mantém memória curta da conversa, oferece atalhos (incluindo "Situação" por rota e lista oficial) e propõe ações de convocação, pagamento, responsável de van e remoção de veículos, sempre com validação determinística e confirmação antes de aplicar.
 
 **Delivered by:** Spec 170 (explicacao-alocacao), Spec 180 (copiloto-operacao), Spec 190 (chat-biriba), Spec 200 (biriba-avancado)
+
+### V10: Modo dia do jogo (check-in de embarque e uso offline)
+No dia do jogo, o Jones abre uma tela dedicada no celular para marcar quem embarcou em cada van/spin e acompanhar a contagem ao vivo (X/Y embarcados). O check-in é por pessoa, binário e com horário registrado (UTC). O fluxo funciona mesmo sem sinal: o app é instalável (PWA) e os check-ins feitos offline entram numa fila local e sincronizam quando a conexão volta. O motor de alocação (`Alocador`) e as regras de van/spin não mudam: o modo dia do jogo é uma camada de operação sobre a alocação já existente.
+
+**Delivered by:** Spec 211 (checkin-embarque), Spec 212 (pwa-offline)
+
+### V11: Catálogo de adversários e competições
+Adversários e competições deixam de ser texto livre no jogo e viram cadastros próprios — `Adversario` com nome e `Competicao` com nome e código —, ambos editáveis. O Jones escolhe o adversário e a competição de uma lista (cadastrando na hora quando for novo) e cada jogo passa a apontar para esses registros por chave estrangeira, de modo que renomear (`Vasco` → `Vasco da Gama`) corrige o passado e o futuro e o histórico deixa de sofrer com variações de grafia. A lista oficial continua imprimindo o código da competição (`BR-26`) e o nome do adversário. É a base de dados estável (ids em vez de strings) para as features da previsão de demanda.
+
+**Delivered by:** Spec 220 (adversarios-competicoes)
+
+### V12: Previsão de demanda de passageiros e vans
+Com base no histórico de embarques (check-ins) por jogo e rota, o sistema estima quantas pessoas vão em cada rota e sugere quantas vans/spins abrir, usando dia do jogo, horário de saída, adversário e competição numa **regressão linear determinística e explicável**. Enquanto não há histórico mínimo de check-ins, responde com a média móvel e informa qual método foi usado (`media-movel` × `regressao`). A sugestão de veículos sai das mesmas regras do domínio (van 15 com mínimo 12, spin 6, sobra 7–11 escala para o Jones) e vem com faixa de erro. A previsão é **consultiva**: o `Alocador` e as regras de van/spin continuam decidindo, e o Biriba responde à pergunta em pt-BR com os números calculados pelo backend (o LLM só narra, nunca calcula).
+
+**Delivered by:** Spec 230 (previsao-demanda)
