@@ -37,13 +37,15 @@
 | 160 | alocacao-manual-outra-rota | audited | V8 |
 | 170 | explicacao-alocacao | audited | V9, ADR-006 |
 | 180 | copiloto-operacao | audited | V9, ADR-006 |
-| 190 | chat-biriba | implemented | V9 |
-| 200 | biriba-avancado | implemented | V9, ADR-006 |
-| 210 | dia-do-jogo | verified | V10 |
-| 211 | checkin-embarque | verified | V10 (child of 210) |
-| 212 | pwa-offline | verified | V10 (child of 210) |
-| 220 | adversarios-competicoes | verified | V11 |
-| 230 | previsao-demanda | verified | V12 |
+| 190 | chat-biriba | audited | V9 |
+| 200 | biriba-avancado | audited | V9, ADR-006 |
+| 210 | dia-do-jogo | audited | V10 |
+| 211 | checkin-embarque | audited | V10 (child of 210) |
+| 212 | pwa-offline | audited | V10 (child of 210) |
+| 220 | adversarios-competicoes | audited | V11 |
+| 230 | previsao-demanda | audited | V12 |
+| 240 | telas-adversarios-competicoes | audited | V11 |
+| 250 | logo-adversario | audited | V11 |
 
 > Backlog ainda **não especificado** (ideias de produto, IA e melhorias): `management/ideias-futuras/ideias.md`.
 

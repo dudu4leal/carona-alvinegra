@@ -22,7 +22,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -n "^| 211 | checkin-embarque | audited |" management/roadmap.md` encontra a linha.
 - [ ] `dotnet test backend/tests/CaronaAlvinegra.Domain.Tests` com 0 falhas.
 - [ ] `git log --name-only -- backend/src/CaronaAlvinegra.Domain/Services/` não lista commits de 211/212.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 2: Especificar a Spec 212 a partir do contrato deste spec
 
@@ -36,7 +36,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 **Validation:**
 - [ ] `ls management/specs/212-pwa-offline/ | grep -E "requirements.md|design.md|task.md"` encontra os três documentos.
 - [ ] `grep -rn "carona.checkins.fila\|carona.diaDoJogo.jogoId\|ItemFilaCheckin" management/specs/212-pwa-offline/` encontra os três identificadores.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 3: Implementar e auditar a Spec 212
 
@@ -52,7 +52,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -n "vite-plugin-pwa" frontend/package.json` não retorna nada (NFR-002).
 - [ ] `npx tsc --noEmit` em `frontend/` exit 0; `npm run build` em `frontend/` exit 0.
 - [ ] `grep -n "^| 212 | pwa-offline | audited |" management/roadmap.md` encontra a linha.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 4: Verificação integrada online + offline
 
@@ -68,7 +68,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `git log --name-only -- backend/src/CaronaAlvinegra.Domain/Services/` não lista commits de 211/212.
 - [ ] `docker compose ps` com `db` healthy e `backend`/`frontend` running.
 - [ ] Abertura por `http://<ip-da-lan>` (origem insegura): o app funciona online, nenhum service worker é registrado e o console não mostra exceção não tratada.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 5: Registro do smoke e fechamento do guarda-chuva
 
@@ -83,4 +83,4 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -n "Spec 210" deploy.md` encontra o registro do smoke.
 - [ ] `grep -n "^| 211 | checkin-embarque | audited |" management/roadmap.md` e `grep -n "^| 212 | pwa-offline | audited |" management/roadmap.md` encontram as linhas.
 - [ ] `grep -n "Delivered by:\*\* Spec 211 (checkin-embarque), Spec 212 (pwa-offline)" management/vision.md` encontra a linha da V10.
-**Status:** [ ] pending
+**Status:** [x] done

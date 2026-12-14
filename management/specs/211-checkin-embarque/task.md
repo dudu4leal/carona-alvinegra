@@ -34,7 +34,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `ls backend/src/CaronaAlvinegra.Infrastructure/Migrations/ | grep AddCheckinEmbarque` encontra os dois arquivos (`.cs` + `.Designer.cs`).
 - [ ] `grep -n "CheckinsEmbarque" backend/src/CaronaAlvinegra.Infrastructure/Migrations/*AddCheckinEmbarque.cs` encontra `CreateTable`, `CreateIndex` e `AddForeignKey`.
 - [ ] `dotnet build backend/CaronaAlvinegra.sln` com 0 erros.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 2: Backend — repositório, DTO, serviço, controller e DI
 
@@ -53,7 +53,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -n "Authorize\|HttpGet\|embarcar\|desembarcar" backend/src/CaronaAlvinegra.Api/Controllers/CheckinsController.cs` encontra os três endpoints.
 - [ ] `grep -n "DateTime.Now" backend/src/CaronaAlvinegra.Application/Services/CheckinService.cs` não retorna nada (só `DateTime.UtcNow`).
 - [ ] `dotnet build backend/CaronaAlvinegra.sln` com 0 erros.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 3: Backend — remoção de convocação limpa o check-in
 
@@ -69,7 +69,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -n "_checkins" backend/src/CaronaAlvinegra.Application/Services/ConvocacaoService.cs` encontra o campo e a remoção dentro de `RemoverAsync`.
 - [ ] `grep -n "FakeCheckinEmbarqueRepository" backend/tests/CaronaAlvinegra.Domain.Tests/TestFakes.cs` encontra a classe.
 - [ ] `dotnet build backend/CaronaAlvinegra.sln` com 0 erros.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 4: Backend — testes de check-in
 
@@ -83,7 +83,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 **Validation:**
 - [ ] `dotnet test backend/tests/CaronaAlvinegra.Domain.Tests` com 0 falhas.
 - [ ] `grep -c "\[Fact\]" backend/tests/CaronaAlvinegra.Domain.Tests/CheckinServiceTests.cs` ≥ 10.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 5: Frontend — tipos, client, ícone e menu
 
@@ -99,7 +99,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -n "obterCheckins\|embarcar\|desembarcar" frontend/src/api/client.ts` encontra as três funções.
 - [ ] `grep -n "dia-do-jogo" frontend/src/components/Layout.tsx` encontra o menu.
 - [ ] `grep -n "embarque" frontend/src/components/Icone.tsx` encontra o ícone.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 6: Frontend — tela Dia do jogo e CSS
 
@@ -116,7 +116,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -n "dia-do-jogo" frontend/src/App.tsx` encontra a rota.
 - [ ] `grep -n "embarque-pessoa" frontend/src/index.css` encontra a classe com `min-height: 48px`.
 - [ ] `grep -n "Nenhuma van ou spin" frontend/src/pages/DiaDoJogoPage.tsx` encontra o estado vazio.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 7: Verificação final e rebuild local
 
@@ -132,4 +132,4 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `dotnet build` 0 erros; `dotnet test` 0 falhas; `npx tsc --noEmit` exit 0; `npm run build` exit 0.
 - [ ] `docker compose ps` com `db` healthy e `backend`/`frontend` running.
 - [ ] `curl -fsS -X GET http://127.0.0.1/api/jogos/<id>/checkins -H "Authorization: Bearer <token>"` responde 200.
-**Status:** [ ] pending
+**Status:** [x] done

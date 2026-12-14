@@ -21,7 +21,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -n "export function lerFila\|export function enfileirar\|export function removerItem\|export function removerPrimeiro\|export function novoId\|export async function sincronizarFila" frontend/src/pwa/filaCheckins.ts` encontra as seis funções.
 - [ ] `grep -n "carona.checkins.fila" frontend/src/pwa/filaCheckins.ts` encontra a chave.
 - [ ] `npx tsc --noEmit` em `frontend/` exit 0.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 2: Artefatos estáticos da PWA (`manifest`, ícone, `sw.js`, `index.html`)
 
@@ -40,7 +40,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -c "^import \|^export " frontend/public/sw.js` retorna 0 (service worker sem módulos).
 - [ ] `grep -n "manifest.webmanifest\|theme-color" frontend/index.html` encontra as duas tags.
 - [ ] `grep -n "application/manifest+json webmanifest" frontend/nginx.conf` encontra o bloco `types` e `grep -n "include /etc/nginx/mime.types;" frontend/nginx.conf` o include.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 3: Registro do service worker e flush no login
 
@@ -54,7 +54,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -n "serviceWorker" frontend/src/main.tsx` encontra o registro com `import.meta.env.PROD` e `.catch`.
 - [ ] `grep -n "sincronizarFila" frontend/src/auth/AuthContext.tsx` encontra o import e a chamada dentro de `login`.
 - [ ] `npx tsc --noEmit` em `frontend/` exit 0.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 4: `DiaDoJogoPage` — estado efetivo, pendência, flush e jogo persistido
 
@@ -73,7 +73,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -n "addEventListener('online'" frontend/src/pages/DiaDoJogoPage.tsx` encontra o gatilho.
 - [ ] `grep -n "navigator.onLine" frontend/src/pages/DiaDoJogoPage.tsx` encontra o disparo após enfileirar.
 - [ ] `npx tsc --noEmit` em `frontend/` exit 0.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 5: Estilos da pendência
 
@@ -85,7 +85,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 **Validation:**
 - [ ] `grep -n "embarque-pessoa.pendente" frontend/src/index.css` encontra as duas regras.
 - [ ] `grep -n "border-style: dashed" frontend/src/index.css` encontra o tracejado.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 6: Verificação (build, artefatos e smoke offline)
 
@@ -102,4 +102,4 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -n "vite-plugin-pwa" frontend/package.json` não retorna nada.
 - [ ] `git status --short backend/` vazio (nenhum arquivo de backend alterado).
 - [ ] Itens 11–16 da tabela de verificações manuais executados com o resultado esperado.
-**Status:** [ ] pending
+**Status:** [x] done

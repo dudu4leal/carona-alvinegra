@@ -1,33 +1,377 @@
-# Spec 230: Previsão de demanda — passageiros e vans por rota — Design
+# Spec 230: Previsão de demanda — passageiros e vans por rota — Design (Python + C#)
 
 ## Design Approach
 
-Tudo em **C#, sem dependências novas e sem artefato de modelo**: a matemática fica num serviço de domínio puro (`PrevisorDemanda` em `Domain/Services`, como o `Alocador`), a derivação de veículos em `SugestorVeiculos` (também Domain), o I/O num serviço de aplicação (`PrevisaoDemandaService`) e a exposição num controller `[Authorize]` + na consulta `previsao_demanda` do Biriba.
-
-O modelo é uma **regressão linear (OLS) ajustada em memória a cada consulta**, sobre as observações (jogo × rota) extraídas de `CheckinsEmbarque` (Spec 211) e dos jogos (com `Competicao`/`Adversario` da Spec 220). Como o histórico é pequeno (dezenas de linhas) e o cálculo é O(n·p²) com p = 6, não há cache, treino assíncrono nem modelo versionado: o resultado é sempre reproduzível a partir do banco.
+O **modelo de ML** vive num serviço Python interno (`predictor/`, FastAPI + scikit-learn) — o sidecar do **ADR-007**. O **backend C#** continua dono do contrato e do domínio: monta o dataset a partir do PostgreSQL, chama `POST {Previsao:BaseUrl}/prever` através do port `IPrevisorDemanda` (implementado por um `HttpClient` tipado, como o adapter do LLM em ADR-006), aplica `SugestorVeiculos` (regra 12/15/6) e monta o texto determinístico. O `CopilotoService` (Biriba) só escolhe a consulta `previsao_demanda` — o texto vem do backend, nunca do LLM.
 
 ```
-Domain        PrevisorDemanda (OLS + média móvel + sem histórico) · SugestorVeiculos (12/15/6)
-Application   PrevisaoDemandaService (dataset + PreverAsync + FormatarTexto) · PrevisaoDemandaDtos
-API           PrevisaoDemandaController (api/jogos/{jogoId}/previsao-demanda)
-Biriba        CopilotoService: consulta "previsao_demanda" → PrevisaoDemandaService
-Dados         ICheckinEmbarqueRepository.GetAllAsync() (novo) · IJogoRepository · IParticipanteRepository
-Frontend      nenhuma mudança (o chat Biriba já renderiza o tipo "resposta")
+predictor/  (container interno, sem porta pública)
+  FastAPI  POST /prever  (JSON camelCase)   GET /health
+  modelo.py  OLS (scikit-learn) + atratividade + fallbacks (media-movel / sem-historico)
+
+backend C#
+  Domain         ObservacaoDemanda · DadosJogoAlvo · ResultadoPrevisao · SugestorVeiculos (12/15/6)
+  Application    IPrevisorDemanda · PrevisaoDemandaService (dataset + PreverAsync + FormatarTexto)
+                 PrevisaoOptions · PrevisaoDemandaDtos
+  Infrastructure PrevisorDemandaPythonClient (HttpClient → predictor:8000)
+  API            PrevisaoDemandaController (GET api/jogos/{jogoId}/previsao-demanda)
+  Biriba         CopilotoService: consulta "previsao_demanda" → PrevisaoDemandaService
+
+deploy  docker-compose: predictor (healthcheck, sem ports) · backend (Previsao__BaseUrl + depends_on)
 ```
+
+O modelo é uma **regressão linear (OLS)** ajustada em memória a cada consulta sobre as observações (jogo × rota) extraídas de `CheckinsEmbarque` (Spec 211) e dos jogos (com `Competicao`/`Adversario` da Spec 220). O histórico é pequeno (dezenas de linhas, p = 6), então não há cache, treino assíncrono nem modelo versionado.
 
 ## Architecture Decisions
 
-- **ADR-001 (DDD tático):** matemática pura no Domain (`PrevisorDemanda`, `SugestorVeiculos`), sem `DateTime.Now`/`Random`/I/O; `PrevisaoDemandaService` só carrega dados e monta o response.
-- **ADR-006 (LLM só narra):** o número **nunca** sai do LLM. O `CopilotoService` só reconhece a intenção `{"consulta":"previsao_demanda"}` e devolve o texto montado por `FormatarTexto`; o modelo escolhe entre `resposta`, `consulta` ou `proposta` como já faz hoje.
-- **OLS em memória em vez de artefato `modelo.json` (KISS):** elimina versionamento, obsolescência e um segundo processo de treino; o mesmo banco gera sempre o mesmo modelo. Python/ONNX ficam fora de escopo (exploração opcional).
-- **`PrevisorDemanda` não altera o `Alocador`:** a constante `OcupacaoMinimaVan = 12` é declarada em `SugestorVeiculos` (o `Alocador` mantém a sua) — a spec não toca o motor de alocação (V12).
-- **Sem dados do jogo-alvo no treino:** as observações usadas são as de jogos com `Data` estritamente anterior à do jogo-alvo.
-- **Fallback em cascata:** `regressao` (≥ 20 observações e matriz não singular) → `media-movel` → `sem-historico`.
+- **ADR-007 (novo):** Python/scikit-learn em sidecar interno; contrato HTTP JSON explícito; sem porta publicada; C# não duplica a matemática; degradação graciosa.
+- **Contrato JSON camelCase entre C# e Python:** `data`/`horarioSaida` como strings `yyyy-MM-dd`/`HH:mm` (datas UTC do banco já reduzidas à parte de calendário — L3/L4; horário é o local de Brasília), `rota` como string, ids como GUID string. Evita fusos e números mágicos.
+- **C# monta o dataset e filtra `Data < alvo.Data`; Python decide o modelo:** o C# já precisa dos dados para `Observacoes` e para o domínio; o Python recebe só as observações de treino (jogos anteriores) e aplica atratividade com filtro `data < data da observação` dentro dessa lista — matematicamente idêntico a filtrar sobre o histórico completo.
+- **Fallbacks no Python:** `regressao` (≥ 20 observações e `matrix_rank(X) == 6`) → `media-movel` (janela 4 por rota) → `sem-historico`. `LinearRegression(fit_intercept=False)` (scikit-learn) com a coluna de intercepto explícita nas 6 features.
+- **`SugestorVeiculos` fica em C# (Domain):** é regra de negócio determinística (12/15/6), não ML; o Python devolve só contagens e faixa.
+- **Degradação graciosa (espelha ADR-006):** `Previsao:BaseUrl` ausente/inválida → `DomainException("Serviço de previsão não configurado.")`; predictor fora, timeout, não-2xx ou resposta inválida → `DomainException("Não foi possível obter a previsão de demanda. Tente novamente.")`. O resto do sistema não depende do predictor.
+- **`dotnet test` não precisa de Python:** o cliente HTTP é testado com `StubHttpMessageHandler` (padrão de `LlmProviderTests`) e o serviço com `FakePrevisorDemanda`.
+- **Sem artefato de modelo:** o mesmo banco + o mesmo container (deps fixadas) geram sempre o mesmo modelo e o mesmo resultado.
 - **Classificação de rota pelo participante:** `Embarcados` usa `Participante.Rota` (rota de origem da pessoa), estável mesmo se a alocação mudar.
+- **`Alocador` intocado:** a constante `OcupacaoMinimaVan = 12` é declarada em `SugestorVeiculos` (o `Alocador` mantém a sua).
 
-## Component: `PrevisorDemanda` (Domain)
+## Component: serviço Python `predictor/`
 
-**File:** `backend/src/CaronaAlvinegra.Domain/Services/PrevisorDemanda.cs` (novo)
+### `predictor/requirements.txt`
+
+```
+fastapi==0.115.6
+uvicorn==0.32.1
+pydantic==2.10.3
+scikit-learn==1.5.2
+numpy==2.1.3
+pytest==8.3.4
+httpx==0.28.1
+```
+
+> Versões fixadas para reprodutibilidade. `pytest`/`httpx` ficam no mesmo arquivo para o teste rodar na própria imagem (`docker compose run --rm --no-deps predictor pytest -q`). Se o PyPI do ambiente não tiver a versão exata no momento da implementação, ajustar **apenas o patch** mantendo a minor.
+
+### `predictor/Dockerfile` (build context = raiz do repositório)
+
+```dockerfile
+FROM python:3.12-slim
+
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+COPY predictor/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY predictor/app ./app
+COPY predictor/tests ./tests
+COPY predictor/pytest.ini ./pytest.ini
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+```
+
+### `predictor/pytest.ini`
+
+```ini
+[pytest]
+pythonpath = .
+testpaths = tests
+```
+
+> `pythonpath = .` põe a raiz (`/app` no container, `predictor/` local) no `sys.path`, então `from app.modelo import ...` funciona tanto em `docker compose run --rm --no-deps predictor pytest -q` quanto em `cd predictor && pytest -q`. Copiar `tests/` e `pytest.ini` na imagem é o que permite rodar o pytest dentro do próprio container.
+
+### `predictor/app/__init__.py`
+
+Arquivo vazio.
+
+### `predictor/app/modelo.py`
+
+```python
+"""Modelo determinístico de previsão de demanda (jogo × rota)."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from datetime import date
+
+import numpy as np
+from sklearn.linear_model import LinearRegression
+
+MINIMO_OBSERVACOES = 20
+JANELA_MEDIA_MOVEL = 4
+SUAVIZACAO = 5.0
+ROTAS = ("Quitandinha", "Bingen")
+
+
+@dataclass(frozen=True)
+class Observacao:
+    data: str            # "YYYY-MM-DD"
+    horario_saida: str   # "HH:MM"
+    adversario_id: str
+    competicao_id: str
+    rota: str            # "Quitandinha" | "Bingen"
+    embarcados: int
+
+
+@dataclass(frozen=True)
+class Alvo:
+    data: str
+    horario_saida: str
+    adversario_id: str
+    competicao_id: str
+
+
+def _hora_em_horas(horario: str) -> float:
+    horas, minutos = horario.split(":")
+    return int(horas) + int(minutos) / 60.0
+
+
+def _fim_de_semana(data: str) -> float:
+    ano, mes, dia = (int(parte) for parte in data.split("-"))
+    return 1.0 if date(ano, mes, dia).weekday() >= 5 else 0.0
+
+
+def _arredondar(valor: float) -> int:
+    """Meio para longe do zero (equivale ao MidpointRounding.AwayFromZero do C#)."""
+    return math.floor(valor + 0.5) if valor >= 0 else math.ceil(valor - 0.5)
+
+
+def _atratividade(observacoes, chave, valor_alvo, data_limite: str) -> float:
+    anteriores = [o for o in observacoes if o.data < data_limite]
+
+    if not anteriores:
+        return 0.0
+
+    media_geral = sum(o.embarcados for o in anteriores) / len(anteriores)
+    do_mesmo = [o for o in anteriores if chave(o) == valor_alvo]
+
+    if not do_mesmo:
+        return media_geral
+
+    media = sum(o.embarcados for o in do_mesmo) / len(do_mesmo)
+    n = len(do_mesmo)
+    return (n * media + SUAVIZACAO * media_geral) / (n + SUAVIZACAO)
+
+
+def _features(observacoes, data, horario_saida, adversario_id, competicao_id, rota) -> list[float]:
+    return [
+        1.0,
+        _fim_de_semana(data),
+        _hora_em_horas(horario_saida),
+        _atratividade(observacoes, lambda o: o.adversario_id, adversario_id, data),
+        _atratividade(observacoes, lambda o: o.competicao_id, competicao_id, data),
+        1.0 if rota == "Bingen" else 0.0,
+    ]
+
+
+def _rota_sem_previsao(rota: str) -> dict:
+    return {"rota": rota, "previsto": None, "faixa_min": None, "faixa_max": None}
+
+
+def _faixa(rota: str, previsto: int, erro: int) -> dict:
+    return {
+        "rota": rota,
+        "previsto": previsto,
+        "faixa_min": max(0, previsto - erro),
+        "faixa_max": previsto + erro,
+    }
+
+
+def _tentar_regressao(observacoes, alvo: Alvo):
+    linhas = [
+        _features(observacoes, o.data, o.horario_saida, o.adversario_id, o.competicao_id, o.rota)
+        for o in observacoes
+    ]
+    x = np.array(linhas, dtype=float)
+    y = np.array([o.embarcados for o in observacoes], dtype=float)
+
+    if np.linalg.matrix_rank(x) < x.shape[1]:
+        return None
+
+    regressao = LinearRegression(fit_intercept=False)
+    regressao.fit(x, y)
+
+    ajustados = regressao.predict(x)
+    erro = max(1, _arredondar(float(np.mean(np.abs(y - ajustados)))))
+
+    rotas = []
+    for rota in ROTAS:
+        features_alvo = _features(
+            observacoes, alvo.data, alvo.horario_saida, alvo.adversario_id, alvo.competicao_id, rota
+        )
+        bruto = float(regressao.predict(np.array([features_alvo], dtype=float))[0])
+        rotas.append(_faixa(rota, max(0, _arredondar(bruto)), erro))
+
+    return {"metodo": "regressao", "rotas": rotas}
+
+
+def _media_movel_da_rota(observacoes, rota: str) -> dict:
+    da_rota = [o for o in observacoes if o.rota == rota]
+
+    if not da_rota:
+        return _rota_sem_previsao(rota)
+
+    da_rota = sorted(da_rota, key=lambda o: o.data)  # estável: preserva a ordem recebida nos empates
+    janela = da_rota[-JANELA_MEDIA_MOVEL:]
+    valores = [o.embarcados for o in janela]
+    media = sum(valores) / len(valores)
+    erro = max(1, _arredondar(sum(abs(v - media) for v in valores) / len(valores)))
+
+    return _faixa(rota, _arredondar(media), erro)
+
+
+def prever(observacoes: list[Observacao], alvo: Alvo) -> dict:
+    ordenadas = sorted(observacoes, key=lambda o: o.data)
+
+    if not ordenadas:
+        return {"metodo": "sem-historico", "rotas": [_rota_sem_previsao(rota) for rota in ROTAS]}
+
+    if len(ordenadas) >= MINIMO_OBSERVACOES:
+        por_regressao = _tentar_regressao(ordenadas, alvo)
+
+        if por_regressao is not None:
+            return por_regressao
+
+    return {"metodo": "media-movel", "rotas": [_media_movel_da_rota(ordenadas, rota) for rota in ROTAS]}
+```
+
+### `predictor/app/main.py`
+
+```python
+from fastapi import FastAPI
+from pydantic import BaseModel, ConfigDict
+from pydantic.alias_generators import to_camel
+
+from .modelo import Alvo, Observacao, prever
+
+app = FastAPI(title="Carona Alvinegra — Previsão de demanda")
+
+
+class ModeloBase(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+
+class ObservacaoEntrada(ModeloBase):
+    data: str
+    horario_saida: str
+    adversario_id: str
+    competicao_id: str
+    rota: str
+    embarcados: int
+
+
+class AlvoEntrada(ModeloBase):
+    data: str
+    horario_saida: str
+    adversario_id: str
+    competicao_id: str
+
+
+class PreverEntrada(ModeloBase):
+    observacoes: list[ObservacaoEntrada]
+    alvo: AlvoEntrada
+
+
+class RotaSaida(ModeloBase):
+    rota: str
+    previsto: int | None
+    faixa_min: int | None
+    faixa_max: int | None
+
+
+class PreverSaida(ModeloBase):
+    metodo: str
+    rotas: list[RotaSaida]
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.post("/prever", response_model=PreverSaida)
+def prever_demanda(entrada: PreverEntrada) -> PreverSaida:
+    observacoes = [Observacao(**o.model_dump()) for o in entrada.observacoes]
+    alvo = Alvo(**entrada.alvo.model_dump())
+    return PreverSaida(**prever(observacoes, alvo))
+```
+
+> `populate_by_name=True` aceita chaves snake_case na entrada (o C# envia camelCase, que é o alias) e o FastAPI serializa a resposta pelos **aliases** (`metodo`, `rotas[].faixaMin`/`faixaMax`). Payload malformado → `422` (comportamento padrão do FastAPI; o cliente C# trata como falha).
+
+### `predictor/tests/test_modelo.py` e `predictor/tests/test_api.py`
+
+Cobrem os cenários da FR-002: `sem-historico`; `media-movel` com < 20; rota sem observação → `null`; regressão recuperando `y = 10 + 5·rotaBingen` (≥ 20 observações com features variadas; Bingen 15 / Quitandinha 10; erro `1` → faixas `14–16` e `9–11`); `previsto` negativo clampado em `0`; matriz singular (todas as observações no mesmo dia da semana e horário) cai para `media-movel`; `_arredondar` (2.5 → 3, -2.5 → -3, 2.4 → 2); determinismo (duas chamadas idênticas); `GET /health` 200; `POST /prever` com o contrato camelCase e ordem das rotas.
+
+## Component: Docker Compose (`docker-compose.yml`)
+
+Acrescentar o serviço `predictor` (mesmo nível de `db`, `backend`, `frontend`):
+
+```yaml
+  predictor:
+    build:
+      context: .
+      dockerfile: predictor/Dockerfile
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+```
+
+No serviço `backend`, acrescentar em `environment`:
+
+```yaml
+      Previsao__BaseUrl: http://predictor:8000
+```
+
+E em `depends_on`:
+
+```yaml
+      predictor:
+        condition: service_healthy
+```
+
+Sem `ports` no `predictor` (só a rede interna do Compose).
+
+## Component: `deploy.md` e `management/arch.md` — documentação
+
+### `deploy.md` — acrescentar ao final (depois de `## IA (opcional)`), exatamente:
+
+```markdown
+## Previsão de demanda (Spec 230)
+
+A previsão de demanda (V12) é calculada por um serviço Python interno (`predictor/`, FastAPI +
+scikit-learn, ADR-007), chamado pelo backend em `http://predictor:8000` (`Previsao__BaseUrl`).
+O `predictor` **não publica porta** no host — só a rede interna do Compose o enxerga — e tem
+healthcheck próprio (`python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"`);
+o `backend` só inicia depois que ele fica `healthy` (`depends_on: service_healthy`).
+
+- Consumo adicional de memória: ~250–350 MB (rever o dimensionamento do VPS de 2 GB se necessário).
+- Sem `Previsao__BaseUrl` ou com o `predictor` fora do ar, `GET /api/jogos/{id}/previsao-demanda`
+  (e a consulta `previsao_demanda` do Biriba) respondem HTTP 400 `Serviço de previsão não configurado.`
+  ou `Não foi possível obter a previsão de demanda. Tente novamente.`; o resto do sistema funciona igual.
+- Testes do modelo: `docker compose run --rm --no-deps predictor pytest -q`.
+```
+
+### `management/arch.md` — na seção `## 1. Technical Architecture`, acrescentar (depois da linha `- **Platform:** ...`):
+
+```markdown
+- **Serviço auxiliar:** Previsão de demanda em Python (**FastAPI + scikit-learn**), container interno do Compose sem porta publicada (ADR-007).
+```
+
+## Component: `frontend` — nenhuma mudança
+
+O chat Biriba já renderiza o tipo `resposta`; `api/client.ts` e `types` ficam iguais.
+
+## Backend C# — Domain
+
+### `backend/src/CaronaAlvinegra.Domain/Services/PrevisaoDemanda.cs` (novo)
 
 ```csharp
 using CaronaAlvinegra.Domain.Enums;
@@ -46,222 +390,20 @@ public record DadosJogoAlvo(
     DateTime Data,
     TimeOnly HorarioSaida,
     Guid AdversarioId,
-    Guid CompeticaoId,
-    Rota Rota);
+    Guid CompeticaoId);
 
-public record ResultadoPrevisao(
-    string Metodo,
+public record ResultadoPrevisaoRota(
+    Rota Rota,
     int? Previsto,
     int? FaixaMin,
     int? FaixaMax);
 
-public class PrevisorDemanda
-{
-    public const int MinimoObservacoes = 20;
-    public const int JanelaMediaMovel = 4;
-    public const double Suavizacao = 5.0;
-
-    private const int Colunas = 6;
-    private const double ToleranciaPivo = 1e-9;
-
-    public ResultadoPrevisao Prever(IReadOnlyList<ObservacaoDemanda> observacoes, DadosJogoAlvo alvo)
-    {
-        var ordenadas = observacoes
-            .OrderBy(o => o.Data)
-            .ThenBy(o => o.Rota)
-            .ToList();
-
-        if (ordenadas.Count == 0)
-            return new ResultadoPrevisao("sem-historico", null, null, null);
-
-        if (ordenadas.Count >= MinimoObservacoes)
-        {
-            var porRegressao = TentarRegressao(ordenadas, alvo);
-
-            if (porRegressao is not null)
-                return porRegressao;
-        }
-
-        return MediaMovel(ordenadas, alvo.Rota);
-    }
-
-    private static ResultadoPrevisao? TentarRegressao(
-        IReadOnlyList<ObservacaoDemanda> observacoes,
-        DadosJogoAlvo alvo)
-    {
-        var n = observacoes.Count;
-        var x = new double[n][];
-        var y = new double[n];
-
-        for (var i = 0; i < n; i++)
-        {
-            var o = observacoes[i];
-            x[i] = Features(observacoes, o.Data, o.HorarioSaida, o.AdversarioId, o.CompeticaoId, o.Rota);
-            y[i] = o.Embarcados;
-        }
-
-        var beta = ResolverOls(x, y);
-
-        if (beta is null)
-            return null;
-
-        var alvoFeatures = Features(
-            observacoes, alvo.Data, alvo.HorarioSaida, alvo.AdversarioId, alvo.CompeticaoId, alvo.Rota);
-
-        var previsto = Math.Max(0, (int)Math.Round(Produto(beta, alvoFeatures), MidpointRounding.AwayFromZero));
-
-        var mae = 0.0;
-
-        for (var i = 0; i < n; i++)
-            mae += Math.Abs(y[i] - Produto(beta, x[i]));
-
-        mae /= n;
-
-        var erro = Math.Max(1, (int)Math.Round(mae, MidpointRounding.AwayFromZero));
-
-        return new ResultadoPrevisao("regressao", previsto, Math.Max(0, previsto - erro), previsto + erro);
-    }
-
-    private static ResultadoPrevisao MediaMovel(IReadOnlyList<ObservacaoDemanda> observacoes, Rota rota)
-    {
-        var daRota = observacoes
-            .Where(o => o.Rota == rota)
-            .OrderByDescending(o => o.Data)
-            .Take(JanelaMediaMovel)
-            .ToList();
-
-        if (daRota.Count == 0)
-            return new ResultadoPrevisao("media-movel", null, null, null);
-
-        var media = daRota.Average(o => o.Embarcados);
-        var previsto = Math.Max(0, (int)Math.Round(media, MidpointRounding.AwayFromZero));
-        var desvio = daRota.Average(o => Math.Abs(o.Embarcados - media));
-        var erro = Math.Max(1, (int)Math.Round(desvio, MidpointRounding.AwayFromZero));
-
-        return new ResultadoPrevisao("media-movel", previsto, Math.Max(0, previsto - erro), previsto + erro);
-    }
-
-    private static double[] Features(
-        IReadOnlyList<ObservacaoDemanda> todas,
-        DateTime data,
-        TimeOnly horarioSaida,
-        Guid adversarioId,
-        Guid competicaoId,
-        Rota rota)
-    {
-        var anteriores = todas.Where(o => o.Data < data).ToList();
-
-        return new[]
-        {
-            1.0,
-            EhFimDeSemana(data) ? 1.0 : 0.0,
-            horarioSaida.Hour + (horarioSaida.Minute / 60.0),
-            Atratividade(anteriores, o => o.AdversarioId == adversarioId),
-            Atratividade(anteriores, o => o.CompeticaoId == competicaoId),
-            rota == Rota.Bingen ? 1.0 : 0.0
-        };
-    }
-
-    private static double Atratividade(
-        IReadOnlyList<ObservacaoDemanda> anteriores,
-        Func<ObservacaoDemanda, bool> mesmoGrupo)
-    {
-        if (anteriores.Count == 0)
-            return 0;
-
-        var mediaGeral = anteriores.Average(o => o.Embarcados);
-        var doGrupo = anteriores.Where(mesmoGrupo).ToList();
-        var quantidade = doGrupo.Count;
-        var mediaGrupo = quantidade == 0 ? 0 : doGrupo.Average(o => o.Embarcados);
-
-        return (quantidade * mediaGrupo + Suavizacao * mediaGeral) / (quantidade + Suavizacao);
-    }
-
-    private static bool EhFimDeSemana(DateTime data) =>
-        data.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
-
-    private static double[]? ResolverOls(double[][] x, double[] y)
-    {
-        var a = new double[Colunas, Colunas + 1];
-
-        for (var i = 0; i < Colunas; i++)
-        {
-            for (var j = 0; j < Colunas; j++)
-            {
-                var soma = 0.0;
-
-                for (var k = 0; k < x.Length; k++)
-                    soma += x[k][i] * x[k][j];
-
-                a[i, j] = soma;
-            }
-
-            var somaY = 0.0;
-
-            for (var k = 0; k < x.Length; k++)
-                somaY += x[k][i] * y[k];
-
-            a[i, Colunas] = somaY;
-        }
-
-        for (var coluna = 0; coluna < Colunas; coluna++)
-        {
-            var pivo = coluna;
-
-            for (var linha = coluna + 1; linha < Colunas; linha++)
-            {
-                if (Math.Abs(a[linha, coluna]) > Math.Abs(a[pivo, coluna]))
-                    pivo = linha;
-            }
-
-            if (Math.Abs(a[pivo, coluna]) < ToleranciaPivo)
-                return null;
-
-            if (pivo != coluna)
-            {
-                for (var j = 0; j <= Colunas; j++)
-                    (a[coluna, j], a[pivo, j]) = (a[pivo, j], a[coluna, j]);
-            }
-
-            for (var linha = coluna + 1; linha < Colunas; linha++)
-            {
-                var fator = a[linha, coluna] / a[coluna, coluna];
-
-                for (var j = coluna; j <= Colunas; j++)
-                    a[linha, j] -= fator * a[coluna, j];
-            }
-        }
-
-        var beta = new double[Colunas];
-
-        for (var i = Colunas - 1; i >= 0; i--)
-        {
-            var soma = a[i, Colunas];
-
-            for (var j = i + 1; j < Colunas; j++)
-                soma -= a[i, j] * beta[j];
-
-            beta[i] = soma / a[i, i];
-        }
-
-        return beta;
-    }
-
-    private static double Produto(double[] beta, double[] features)
-    {
-        var soma = 0.0;
-
-        for (var i = 0; i < beta.Length; i++)
-            soma += beta[i] * features[i];
-
-        return soma;
-    }
-}
+public record ResultadoPrevisao(
+    string Metodo,
+    List<ResultadoPrevisaoRota> Rotas);
 ```
 
-## Component: `SugestorVeiculos` (Domain)
-
-**File:** `backend/src/CaronaAlvinegra.Domain/Services/SugestorVeiculos.cs` (novo)
+### `backend/src/CaronaAlvinegra.Domain/Services/SugestorVeiculos.cs` (novo)
 
 ```csharp
 using CaronaAlvinegra.Domain.Entities;
@@ -279,12 +421,12 @@ public static class SugestorVeiculos
         if (passageiros <= 0)
             return new SugestaoVeiculos(0, 0, 0);
 
-        var vans = (int)Math.Ceiling(passageiros / (double)Van.Capacidade);
+        var k = (passageiros + Van.Capacidade - 1) / Van.Capacidade;
 
-        if (OcupacaoMinimaVan * vans <= passageiros)
-            return new SugestaoVeiculos(vans, 0, 0);
+        if (OcupacaoMinimaVan * k <= passageiros)
+            return new SugestaoVeiculos(k, 0, 0);
 
-        vans -= 1;
+        var vans = k - 1;
         var sobra = passageiros - Van.Capacidade * vans;
 
         return sobra <= Spin.Capacidade
@@ -294,24 +436,39 @@ public static class SugestorVeiculos
 }
 ```
 
-## Component: `ICheckinEmbarqueRepository.GetAllAsync` (alteração da Spec 211)
+> O `Alocador` não é tocado; `Van.Capacidade = 15` e `Spin.Capacidade = 6` (Spec 20/70).
 
-**Interface:** acrescentar em `backend/src/CaronaAlvinegra.Application/Interfaces/ICheckinEmbarqueRepository.cs`:
+## Backend C# — Application
 
-```csharp
-Task<List<CheckinEmbarque>> GetAllAsync();
-```
-
-**Implementação (`backend/src/CaronaAlvinegra.Infrastructure/Repositories/CheckinEmbarqueRepository.cs`):**
+### `backend/src/CaronaAlvinegra.Application/Interfaces/IPrevisorDemanda.cs` (novo)
 
 ```csharp
-public Task<List<CheckinEmbarque>> GetAllAsync() =>
-    _context.CheckinsEmbarque.ToListAsync();
+using CaronaAlvinegra.Domain.Services;
+
+namespace CaronaAlvinegra.Application.Interfaces;
+
+public interface IPrevisorDemanda
+{
+    Task<ResultadoPrevisao> PreverAsync(
+        IReadOnlyList<ObservacaoDemanda> observacoes,
+        DadosJogoAlvo alvo,
+        CancellationToken cancellationToken = default);
+}
 ```
 
-## Component: DTOs
+### `backend/src/CaronaAlvinegra.Application/Options/PrevisaoOptions.cs` (novo)
 
-**File:** `backend/src/CaronaAlvinegra.Application/Dtos/PrevisaoDemandaDtos.cs` (novo)
+```csharp
+namespace CaronaAlvinegra.Application.Options;
+
+public sealed class PrevisaoOptions
+{
+    public string BaseUrl { get; set; } = string.Empty;
+    public int TimeoutSeconds { get; set; } = 10;
+}
+```
+
+### `backend/src/CaronaAlvinegra.Application/Dtos/PrevisaoDemandaDtos.cs` (novo)
 
 ```csharp
 using CaronaAlvinegra.Domain.Enums;
@@ -335,13 +492,12 @@ public record PrevisaoDemandaResponse(
     List<PrevisaoRotaResponse> Rotas);
 ```
 
-## Component: `PrevisaoDemandaService` (Application)
-
-**File:** `backend/src/CaronaAlvinegra.Application/Services/PrevisaoDemandaService.cs` (novo)
+### `backend/src/CaronaAlvinegra.Application/Services/PrevisaoDemandaService.cs` (novo)
 
 ```csharp
 using CaronaAlvinegra.Application.Dtos;
 using CaronaAlvinegra.Application.Interfaces;
+using CaronaAlvinegra.Domain.Entities;
 using CaronaAlvinegra.Domain.Enums;
 using CaronaAlvinegra.Domain.Services;
 
@@ -349,18 +505,18 @@ namespace CaronaAlvinegra.Application.Services;
 
 public class PrevisaoDemandaService
 {
-    private static readonly Rota[] RotasOrdenadas = { Rota.Quitandinha, Rota.Bingen };
+    private static readonly Rota[] RotasAtendidas = { Rota.Quitandinha, Rota.Bingen };
 
     private readonly IJogoRepository _jogos;
     private readonly ICheckinEmbarqueRepository _checkins;
     private readonly IParticipanteRepository _participantes;
-    private readonly PrevisorDemanda _previsor;
+    private readonly IPrevisorDemanda _previsor;
 
     public PrevisaoDemandaService(
         IJogoRepository jogos,
         ICheckinEmbarqueRepository checkins,
         IParticipanteRepository participantes,
-        PrevisorDemanda previsor)
+        IPrevisorDemanda previsor)
     {
         _jogos = jogos;
         _checkins = checkins;
@@ -368,37 +524,67 @@ public class PrevisaoDemandaService
         _previsor = previsor;
     }
 
-    public async Task<PrevisaoDemandaResponse?> PreverAsync(Guid jogoId)
+    public async Task<PrevisaoDemandaResponse?> PreverAsync(
+        Guid jogoId,
+        CancellationToken cancellationToken = default)
     {
-        var alvo = await _jogos.GetByIdAsync(jogoId);
+        var jogo = await _jogos.GetByIdAsync(jogoId);
 
-        if (alvo is null)
+        if (jogo is null)
             return null;
 
-        var checkins = await _checkins.GetAllAsync();
-        var jogos = (await _jogos.GetAllAsync()).ToDictionary(j => j.Id);
-        var participantes = (await _participantes.GetAllAsync()).ToDictionary(p => p.Id);
+        var observacoes = await MontarObservacoesAsync(jogo);
+        var alvo = new DadosJogoAlvo(jogo.Data, jogo.HorarioSaida, jogo.AdversarioId, jogo.CompeticaoId);
+        var resultado = await _previsor.PreverAsync(observacoes, alvo, cancellationToken);
 
-        var jogosObservados = checkins
-            .Where(c => jogos.ContainsKey(c.JogoId) && participantes.ContainsKey(c.ParticipanteId))
-            .Select(c => c.JogoId)
-            .Distinct()
+        var rotas = RotasAtendidas
+            .Select(rota =>
+            {
+                var prevista = resultado.Rotas.First(r => r.Rota == rota);
+                var sugestao = SugestorVeiculos.Calcular(prevista.Previsto ?? 0);
+
+                return new PrevisaoRotaResponse(
+                    rota,
+                    prevista.Previsto,
+                    prevista.FaixaMin,
+                    prevista.FaixaMax,
+                    sugestao.Vans,
+                    sugestao.Spins,
+                    sugestao.Escalar,
+                    MontarMensagem(prevista, sugestao));
+            })
             .ToList();
 
-        var todas = new List<ObservacaoDemanda>();
+        return new PrevisaoDemandaResponse(jogoId, resultado.Metodo, observacoes.Count, rotas);
+    }
 
-        foreach (var observadoId in jogosObservados)
+    private async Task<List<ObservacaoDemanda>> MontarObservacoesAsync(Jogo jogoAlvo)
+    {
+        var checkins = await _checkins.GetAllAsync();
+        var jogos = await _jogos.GetAllAsync();
+        var participantes = await _participantes.GetAllAsync();
+
+        var rotaPorParticipante = participantes.ToDictionary(p => p.Id, p => p.Rota);
+        var observacoes = new List<ObservacaoDemanda>();
+
+        foreach (var jogo in jogos.OrderBy(j => j.Data).ThenBy(j => j.Id))
         {
-            var jogo = jogos[observadoId];
+            if (jogo.Data >= jogoAlvo.Data)
+                continue;
 
-            foreach (var rota in RotasOrdenadas)
+            var doJogo = checkins.Where(c => c.JogoId == jogo.Id).ToList();
+
+            if (doJogo.Count == 0)
+                continue;
+
+            foreach (var rota in RotasAtendidas)
             {
-                var embarcados = checkins.Count(c =>
-                    c.JogoId == observadoId
-                    && c.Embarcou
-                    && participantes[c.ParticipanteId].Rota == rota);
+                var embarcados = doJogo.Count(c =>
+                    c.Embarcou &&
+                    rotaPorParticipante.TryGetValue(c.ParticipanteId, out var rotaParticipante) &&
+                    rotaParticipante == rota);
 
-                todas.Add(new ObservacaoDemanda(
+                observacoes.Add(new ObservacaoDemanda(
                     jogo.Data,
                     jogo.HorarioSaida,
                     jogo.AdversarioId,
@@ -408,38 +594,36 @@ public class PrevisaoDemandaService
             }
         }
 
-        var treino = todas
-            .Where(o => o.Data < alvo.Data)
+        return observacoes
             .OrderBy(o => o.Data)
             .ThenBy(o => o.Rota)
             .ToList();
+    }
 
-        var resultados = RotasOrdenadas
-            .Select(rota => _previsor.Prever(treino, new DadosJogoAlvo(
-                alvo.Data, alvo.HorarioSaida, alvo.AdversarioId, alvo.CompeticaoId, rota)))
-            .ToList();
+    private static string MontarMensagem(ResultadoPrevisaoRota prevista, SugestaoVeiculos sugestao)
+    {
+        if (prevista.Previsto is null)
+            return "Sem histórico de embarques para esta rota.";
 
-        var rotas = new List<PrevisaoRotaResponse>();
+        var previsto = prevista.Previsto.Value;
+        var faixa = $"{prevista.FaixaMin}–{prevista.FaixaMax}";
 
-        for (var i = 0; i < RotasOrdenadas.Length; i++)
-        {
-            var resultado = resultados[i];
-            var sugestao = resultado.Previsto is null
-                ? new SugestaoVeiculos(0, 0, 0)
-                : SugestorVeiculos.Calcular(resultado.Previsto.Value);
+        if (previsto == 0)
+            return $"{previsto} embarcados ({faixa}): sem previsão de passageiros.";
 
-            rotas.Add(new PrevisaoRotaResponse(
-                RotasOrdenadas[i],
-                resultado.Previsto,
-                resultado.FaixaMin,
-                resultado.FaixaMax,
-                sugestao.Vans,
-                sugestao.Spins,
-                sugestao.Escalar,
-                MontarMensagem(resultado, sugestao)));
-        }
+        var vans = sugestao.Vans == 1 ? "1 van" : $"{sugestao.Vans} vans";
+        var spins = sugestao.Spins == 1 ? "1 spin" : $"{sugestao.Spins} spins";
 
-        return new PrevisaoDemandaResponse(alvo.Id, resultados[0].Metodo, treino.Count, rotas);
+        if (sugestao.Vans > 0 && sugestao.Spins == 0)
+            return $"{previsto} embarcados ({faixa}): abrir {vans}.";
+
+        if (sugestao.Vans > 0 && sugestao.Spins > 0)
+            return $"{previsto} embarcados ({faixa}): abrir {vans} + {spins}.";
+
+        if (sugestao.Vans == 0 && sugestao.Spins > 0)
+            return $"{previsto} embarcados ({faixa}): abrir {spins} (não fecha van).";
+
+        return $"{previsto} embarcados ({faixa}): não fecha van nem spin — decidir.";
     }
 
     public static string FormatarTexto(
@@ -465,38 +649,167 @@ public class PrevisaoDemandaService
 
         return string.Join("\n", linhas);
     }
-
-    private static string MontarMensagem(ResultadoPrevisao resultado, SugestaoVeiculos sugestao)
-    {
-        if (resultado.Previsto is null)
-            return "Sem histórico de embarques para esta rota.";
-
-        var previsto = resultado.Previsto.Value;
-        var faixa = $"{resultado.FaixaMin}–{resultado.FaixaMax}";
-
-        if (previsto == 0)
-            return $"{previsto} embarcados ({faixa}): sem previsão de passageiros.";
-
-        var vans = sugestao.Vans == 1 ? "1 van" : $"{sugestao.Vans} vans";
-        var spins = sugestao.Spins == 1 ? "1 spin" : $"{sugestao.Spins} spins";
-
-        if (sugestao.Vans > 0 && sugestao.Spins == 0)
-            return $"{previsto} embarcados ({faixa}): abrir {vans}.";
-
-        if (sugestao.Vans > 0 && sugestao.Spins > 0)
-            return $"{previsto} embarcados ({faixa}): abrir {vans} + {spins}.";
-
-        if (sugestao.Vans == 0 && sugestao.Spins > 0)
-            return $"{previsto} embarcados ({faixa}): abrir {spins} (não fecha van).";
-
-        return $"{previsto} embarcados ({faixa}): não fecha van nem spin — decidir.";
-    }
 }
 ```
 
-## Component: `PrevisaoDemandaController` (API)
+## Backend C# — Infrastructure
 
-**File:** `backend/src/CaronaAlvinegra.Api/Controllers/PrevisaoDemandaController.cs` (novo)
+### `backend/src/CaronaAlvinegra.Application/Interfaces/ICheckinEmbarqueRepository.cs` (alterar)
+
+Acrescentar `Task<List<CheckinEmbarque>> GetAllAsync();` e implementar em `CheckinEmbarqueRepository`:
+
+```csharp
+    public Task<List<CheckinEmbarque>> GetAllAsync() =>
+        _context.CheckinsEmbarque.ToListAsync();
+```
+
+### `backend/src/CaronaAlvinegra.Infrastructure/Services/PrevisorDemandaPythonClient.cs` (novo)
+
+```csharp
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using CaronaAlvinegra.Application.Interfaces;
+using CaronaAlvinegra.Application.Options;
+using CaronaAlvinegra.Domain.Enums;
+using CaronaAlvinegra.Domain.Exceptions;
+using CaronaAlvinegra.Domain.Services;
+using Microsoft.Extensions.Options;
+
+namespace CaronaAlvinegra.Infrastructure.Services;
+
+public sealed class PrevisorDemandaPythonClient : IPrevisorDemanda
+{
+    private const string MensagemNaoConfigurado = "Serviço de previsão não configurado.";
+    private const string MensagemFalha = "Não foi possível obter a previsão de demanda. Tente novamente.";
+
+    private static readonly string[] MetodosValidos = { "regressao", "media-movel", "sem-historico" };
+
+    private static readonly JsonSerializerOptions JsonOpcoes = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    private readonly HttpClient _http;
+    private readonly IOptions<PrevisaoOptions> _options;
+
+    public PrevisorDemandaPythonClient(HttpClient http, IOptions<PrevisaoOptions> options)
+    {
+        _http = http;
+        _options = options;
+        _http.Timeout = TimeSpan.FromSeconds(_options.Value.TimeoutSeconds > 0 ? _options.Value.TimeoutSeconds : 10);
+    }
+
+    public async Task<ResultadoPrevisao> PreverAsync(
+        IReadOnlyList<ObservacaoDemanda> observacoes,
+        DadosJogoAlvo alvo,
+        CancellationToken cancellationToken = default)
+    {
+        var baseUrl = _options.Value.BaseUrl;
+
+        if (string.IsNullOrWhiteSpace(baseUrl) ||
+            !Uri.TryCreate($"{baseUrl.TrimEnd('/')}/prever", UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new DomainException(MensagemNaoConfigurado);
+        }
+
+        var corpo = JsonSerializer.Serialize(new
+        {
+            observacoes = observacoes.Select(o => new
+            {
+                data = o.Data.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                horarioSaida = o.HorarioSaida.ToString("HH:mm", CultureInfo.InvariantCulture),
+                adversarioId = o.AdversarioId,
+                competicaoId = o.CompeticaoId,
+                rota = o.Rota.ToString(),
+                embarcados = o.Embarcados
+            }),
+            alvo = new
+            {
+                data = alvo.Data.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                horarioSaida = alvo.HorarioSaida.ToString("HH:mm", CultureInfo.InvariantCulture),
+                adversarioId = alvo.AdversarioId,
+                competicaoId = alvo.CompeticaoId
+            }
+        });
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, uri)
+        {
+            Content = new StringContent(corpo, Encoding.UTF8, "application/json")
+        };
+
+        try
+        {
+            using var response = await _http.SendAsync(request, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+                throw new DomainException(MensagemFalha);
+
+            var conteudo = await response.Content.ReadAsStringAsync(cancellationToken);
+            var bruta = JsonSerializer.Deserialize<RespostaPrevisao>(conteudo, JsonOpcoes);
+
+            if (bruta is null ||
+                bruta.Metodo is null ||
+                !MetodosValidos.Contains(bruta.Metodo) ||
+                bruta.Rotas is null ||
+                bruta.Rotas.Count != 2 ||
+                bruta.Rotas.Any(r => r is null))
+            {
+                throw new DomainException(MensagemFalha);
+            }
+
+            var rotas = bruta.Rotas
+                .Select(r => new ResultadoPrevisaoRota(
+                    ConverterRota(r.Rota),
+                    r.Previsto,
+                    r.FaixaMin,
+                    r.FaixaMax))
+                .ToList();
+
+            if (rotas.Select(r => r.Rota).Distinct().Count() != 2)
+                throw new DomainException(MensagemFalha);
+
+            return new ResultadoPrevisao(bruta.Metodo, rotas);
+        }
+        catch (HttpRequestException)
+        {
+            throw new DomainException(MensagemFalha);
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new DomainException(MensagemFalha);
+        }
+        catch (JsonException)
+        {
+            throw new DomainException(MensagemFalha);
+        }
+    }
+
+    private static Rota ConverterRota(string? valor)
+    {
+        var texto = valor?.Trim();
+
+        if (string.IsNullOrEmpty(texto) ||
+            !Enum.TryParse<Rota>(texto, ignoreCase: true, out var rota) ||
+            !Enum.IsDefined(typeof(Rota), rota) ||
+            !string.Equals(Enum.GetName(typeof(Rota), rota), texto, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new DomainException(MensagemFalha);
+        }
+
+        return rota;
+    }
+
+    private sealed record RespostaPrevisao(string? Metodo, List<RotaPrevisao>? Rotas);
+
+    private sealed record RotaPrevisao(string? Rota, int? Previsto, int? FaixaMin, int? FaixaMax);
+}
+```
+
+## Backend C# — API e DI
+
+### `backend/src/CaronaAlvinegra.Api/Controllers/PrevisaoDemandaController.cs` (novo)
 
 ```csharp
 using CaronaAlvinegra.Application.Dtos;
@@ -519,18 +832,21 @@ public class PrevisaoDemandaController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<PrevisaoDemandaResponse>> Obter(Guid jogoId)
+    public async Task<ActionResult<PrevisaoDemandaResponse>> Obter(Guid jogoId, CancellationToken cancellationToken)
     {
-        var previsao = await _service.PreverAsync(jogoId);
+        var previsao = await _service.PreverAsync(jogoId, cancellationToken);
         return previsao is null ? NotFound() : Ok(previsao);
     }
 }
 ```
 
-**`Program.cs`:**
+### `backend/src/CaronaAlvinegra.Api/Program.cs` (alterar)
+
+Junto aos registros de IA/serviços:
 
 ```csharp
-builder.Services.AddScoped<PrevisorDemanda>();
+builder.Services.Configure<PrevisaoOptions>(builder.Configuration.GetSection("Previsao"));
+builder.Services.AddHttpClient<IPrevisorDemanda, PrevisorDemandaPythonClient>();
 builder.Services.AddScoped<PrevisaoDemandaService>();
 ```
 
@@ -580,7 +896,7 @@ builder.Services.AddScoped<PrevisaoDemandaService>();
 
             if (string.Equals(consulta, "previsao_demanda", StringComparison.OrdinalIgnoreCase))
             {
-                var previsao = await _previsaoDemanda.PreverAsync(jogoId);
+                var previsao = await _previsaoDemanda.PreverAsync(jogoId, cancellationToken);
 
                 if (previsao is null)
                     return null;
@@ -597,7 +913,7 @@ builder.Services.AddScoped<PrevisaoDemandaService>();
         }
 ```
 
-`_jogos` já existe no `CopilotoService` (Spec 170/180) e **não** é usado neste ramo: `jogo` é o local já carregado no início de `InterpretarAsync` (`var jogo = await _jogos.GetByIdAsync(jogoId); … if (jogo is null) return null;`) — **não redeclarar** `var jogo` dentro do `if` (C# rejeita sombreamento de local, CS0136). A única dependência nova é `_previsaoDemanda`.
+> `jogo` é a variável local já carregada no início de `InterpretarAsync` (`var jogo = await _jogos.GetByIdAsync(jogoId); … if (jogo is null) return null;`) — **não redeclarar** `var jogo` dentro do `if` (C# rejeita sombreamento de local, CS0136). A única dependência nova é `_previsaoDemanda`.
 
 ## Data Flow
 
@@ -605,55 +921,46 @@ builder.Services.AddScoped<PrevisaoDemandaService>();
 1. Frontend `ChatBiriba` → `POST /api/jogos/{id}/copiloto/interpretar { comando }`.
 2. `CopilotoService` monta o snapshot (jogo, rotas, veículos, pessoas pseudonimizadas) e chama o LLM.
 3. LLM responde `{"consulta":"previsao_demanda"}`.
-4. `CopilotoService` → `PrevisaoDemandaService.PreverAsync(jogoId)`:
+4. `CopilotoService` → `PrevisaoDemandaService.PreverAsync(jogoId, cancellationToken)`:
    - `GetByIdAsync(jogoId)` (com `Competicao`/`Adversario` — Spec 220) → `null` ⇒ 404 / resposta nula;
    - `GetAllAsync` de check-ins (Spec 211), jogos e participantes;
-   - monta as observações (jogo × rota) dos jogos com check-in;
-   - filtra `Data < alvo.Data`, ordena por `Data`/`Rota`;
-   - `PrevisorDemanda.Prever` para `Quitandinha` e `Bingen`;
-   - `SugestorVeiculos.Calcular(previsto)` → `vans/spins/escalar`;
+   - monta as observações (jogo × rota) dos jogos com `Data < alvo.Data` e com check-in;
+   - `IPrevisorDemanda.PreverAsync` → `POST {Previsao:BaseUrl}/prever` → Python calcula e devolve `{metodo, rotas}`;
+   - `SugestorVeiculos.Calcular(previsto ?? 0)` → `vans/spins/escalar`;
    - monta `Mensagem` e `PrevisaoDemandaResponse`.
 5. `CopilotoService` devolve `CopilotoRespostaResponse("resposta", "", FormatarTexto(...), [])`.
 6. `ChatBiriba` renderiza o texto como mensagem do Biriba (sem `Aplicar`/`Descartar`).
 
-**Endpoint direto:** `GET /api/jogos/{jogoId}/previsao-demanda` → mesmo `PreverAsync` → `200` com o JSON ou `404`.
+**Endpoint direto:** `GET /api/jogos/{jogoId}/previsao-demanda` → mesmo `PreverAsync` → `200` com o JSON ou `404`; falha do predictor → `400` com a mensagem (via `DomainExceptionMiddleware`).
 
 ## Data Structures
 
-**`ObservacaoDemanda`** (Domain, em memória): `Data` (`DateTime`), `HorarioSaida` (`TimeOnly`), `AdversarioId` (`Guid`), `CompeticaoId` (`Guid`), `Rota`, `Embarcados` (`int`).
+**Contrato Python (`POST /prever`):**
 
-**`DadosJogoAlvo`** (Domain, em memória): `Data`, `HorarioSaida`, `AdversarioId`, `CompeticaoId`, `Rota`.
+```json
+{
+  "observacoes": [
+    { "data": "2026-10-07", "horarioSaida": "17:00", "adversarioId": "guid", "competicaoId": "guid",
+      "rota": "Quitandinha", "embarcados": 12 }
+  ],
+  "alvo": { "data": "2026-12-24", "horarioSaida": "12:00", "adversarioId": "guid", "competicaoId": "guid" }
+}
+```
 
-**`ResultadoPrevisao`**: `Metodo` (`"regressao"` | `"media-movel"` | `"sem-historico"`), `Previsto`, `FaixaMin`, `FaixaMax` (`int?`).
+Resposta: `{"metodo":"regressao","rotas":[{"rota":"Quitandinha","previsto":18,"faixaMin":15,"faixaMax":21},{"rota":"Bingen","previsto":9,"faixaMin":7,"faixaMax":11}]}`.
 
 **`PrevisaoDemandaResponse` (JSON camelCase):**
 
 ```json
 {
   "jogoId": "guid",
-  "metodo": "media-movel",
-  "observacoes": 4,
+  "metodo": "regressao",
+  "observacoes": 34,
   "rotas": [
-    {
-      "rota": "Quitandinha",
-      "previsto": 20,
-      "faixaMin": 18,
-      "faixaMax": 22,
-      "vans": 1,
-      "spins": 1,
-      "escalar": 0,
-      "mensagem": "20 embarcados (18–22): abrir 1 van + 1 spin."
-    },
-    {
-      "rota": "Bingen",
-      "previsto": null,
-      "faixaMin": null,
-      "faixaMax": null,
-      "vans": 0,
-      "spins": 0,
-      "escalar": 0,
-      "mensagem": "Sem histórico de embarques para esta rota."
-    }
+    { "rota": "Quitandinha", "previsto": 18, "faixaMin": 15, "faixaMax": 21, "vans": 1, "spins": 1, "escalar": 0,
+      "mensagem": "18 embarcados (15–21): abrir 1 van + 1 spin." },
+    { "rota": "Bingen", "previsto": null, "faixaMin": null, "faixaMax": null, "vans": 0, "spins": 0, "escalar": 0,
+      "mensagem": "Sem histórico de embarques para esta rota." }
   ]
 }
 ```
@@ -662,65 +969,88 @@ builder.Services.AddScoped<PrevisaoDemandaService>();
 
 ```
 Previsão de demanda — BR-26 x Vasco
-Método: média móvel (4 observações)
-Quitandinha: 20 embarcados (18–22): abrir 1 van + 1 spin.
-Bingen: Sem histórico de embarques para esta rota.
+Método: regressão linear (34 observações)
+Quitandinha: 18 embarcados (15–21): abrir 1 van + 1 spin.
+Bingen: 9 embarcados (7–11): não fecha van nem spin — decidir.
 ```
 
 ## File / Module Layout
 
-**Novos (backend):**
-- `backend/src/CaronaAlvinegra.Domain/Services/PrevisorDemanda.cs`
-- `backend/src/CaronaAlvinegra.Domain/Services/SugestorVeiculos.cs`
-- `backend/src/CaronaAlvinegra.Application/Dtos/PrevisaoDemandaDtos.cs`
-- `backend/src/CaronaAlvinegra.Application/Services/PrevisaoDemandaService.cs`
+**Novos:**
+- `predictor/Dockerfile`, `predictor/requirements.txt`, `predictor/pytest.ini`, `predictor/app/__init__.py`, `predictor/app/modelo.py`, `predictor/app/main.py`, `predictor/tests/test_modelo.py`, `predictor/tests/test_api.py`
+- `backend/src/CaronaAlvinegra.Domain/Services/PrevisaoDemanda.cs`, `SugestorVeiculos.cs`
+- `backend/src/CaronaAlvinegra.Application/Interfaces/IPrevisorDemanda.cs`, `Options/PrevisaoOptions.cs`, `Dtos/PrevisaoDemandaDtos.cs`, `Services/PrevisaoDemandaService.cs`
+- `backend/src/CaronaAlvinegra.Infrastructure/Services/PrevisorDemandaPythonClient.cs`
 - `backend/src/CaronaAlvinegra.Api/Controllers/PrevisaoDemandaController.cs`
-- `backend/tests/CaronaAlvinegra.Domain.Tests/PrevisorDemandaTests.cs`
-- `backend/tests/CaronaAlvinegra.Domain.Tests/PrevisaoDemandaServiceTests.cs`
+- Testes: `PrevisaoDemandaServiceTests.cs`, `SugestorVeiculosTests.cs`, `PrevisorDemandaPythonClientTests.cs`
 
-**Modificados (backend):** `ICheckinEmbarqueRepository.cs`, `CheckinEmbarqueRepository.cs`, `CopilotoService.cs`, `Program.cs`, `TestFakes.cs` (`FakeCheckinEmbarqueRepository.GetAllAsync`, `CenarioIa` com `PrevisaoDemandaService`), `CopilotoTests.cs`.
+**Modificados:** `ICheckinEmbarqueRepository.cs`, `CheckinEmbarqueRepository.cs`, `CopilotoService.cs`, `Program.cs`, `docker-compose.yml`, `deploy.md`, `management/adr.md` (ADR-007), `management/arch.md`, `TestFakes.cs` (`FakePrevisorDemanda`, `FakeCheckinEmbarqueRepository.GetAllAsync`, `CenarioAlocacao.Checkins`, `CenarioIa`), `CopilotoTests.cs`.
 
-**Frontend:** nenhum arquivo (o chat Biriba já renderiza `tipo: "resposta"`).
-
-**Não modificados:** `Alocador.cs`, `UnidadeAlocacao.cs`, `client.ts`, `types/index.ts`, `ChatBiriba.tsx`, `package.json`, `.csproj`.
+**Não modificados:** `Alocador.cs`, `UnidadeAlocacao.cs` (FR-008), `frontend/**`, `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/package.json`, `.csproj`.
 
 ## Testing Strategy
 
 **Fakes (`TestFakes.cs`):**
 - `FakeCheckinEmbarqueRepository` ganha `public Task<List<CheckinEmbarque>> GetAllAsync() => Task.FromResult(Checkins.ToList());`.
-- `CenarioIa` ganha `public FakeCheckinEmbarqueRepository Checkins { get; } = new();`, `public PrevisorDemanda Previsor { get; } = new();`, `public PrevisaoDemandaService Previsao { get; }` (construído com `Base.Jogos`, `Checkins`, `Base.Participantes`, `Previsor`) e passa `Previsao` como último argumento do `CopilotoService`.
+- Novo `FakePrevisorDemanda : IPrevisorDemanda` com `public ResultadoPrevisao Resultado { get; set; } = ...` (as duas rotas com `null`, método `sem-historico`), `public List<ObservacaoDemanda>? UltimasObservacoes { get; private set; }` e `public DadosJogoAlvo? UltimoAlvo { get; private set; }`.
+- `CenarioAlocacao` ganha `public FakeCheckinEmbarqueRepository Checkins { get; } = new();`.
+- `CenarioIa` ganha `public FakePrevisorDemanda Previsor { get; } = new();` e `public PrevisaoDemandaService Previsao { get; }` (construído com `Base.Jogos`, `Base.Checkins`, `Base.Participantes`, `Previsor`) e passa `Previsao` como último argumento do `CopilotoService`.
 
-**Testes novos e atualizados:**
+**Python (`pytest`, dentro do container):**
 
 | # | Arquivo | Teste | Espera |
 |---|---|---|---|
-| 1 | `PrevisorDemandaTests` | `Prever_SemObservacoes_RetornaSemHistorico` | `Metodo == "sem-historico"`, `Previsto == null` |
-| 2 | `PrevisorDemandaTests` | `Prever_PoucasObservacoes_UsaMediaMovelDasUltimas4` | 5 obs. da rota com valores 10,12,14,16,100 → janela = 100,16,14,12 → média 35.5 → `Previsto == 36` |
-| 3 | `PrevisorDemandaTests` | `Prever_RotaSemObservacao_DevolvePrevistoNull` | `Metodo == "media-movel"`, `Previsto == null` |
-| 4 | `PrevisorDemandaTests` | `Prever_Com20ObservacoesLineares_RecuperaOsCoeficientes` | y = 10 + 5·rotaBingen com features variadas → `Metodo == "regressao"`, `Previsto == 15` para Bingen e `10` para Quitandinha |
-| 5 | `PrevisorDemandaTests` | `Prever_MatrizSingular_CaiParaMediaMovel` | 24 obs. com dia/horário constantes → `Metodo == "media-movel"` |
-| 6 | `PrevisorDemandaTests` | `Prever_FaixaRespeitaPrevistoEErroMinimo1` | `FaixaMin <= Previsto <= FaixaMax`, `FaixaMin >= 0`, `FaixaMax - Previsto == Previsto - FaixaMin` |
-| 7 | `PrevisorDemandaTests` | `Sugestor_CalculaVeiculosPelasRegrasDoDominio` | 0→(0,0,0); 5→(0,1,0); 9→(0,0,9); 12→(1,0,0); 20→(1,1,0); 24→(2,0,0); 30→(2,0,0) |
-| 8 | `PrevisaoDemandaServiceTests` | `PreverAsync_JogoInexistente_RetornaNull` | `null` |
-| 9 | `PrevisaoDemandaServiceTests` | `PreverAsync_ContaEmbarcadosPorRotaDoParticipante` | 2 jogos observados × 2 rotas ⇒ `Observacoes == 4` e `Rotas.Count == 2` na ordem Quitandinha/Bingen |
-| 10 | `PrevisaoDemandaServiceTests` | `PreverAsync_IgnoraCheckinDesembarcado` | `Embarcou == false` não soma |
-| 11 | `PrevisaoDemandaServiceTests` | `PreverAsync_UsaApenasJogosAnterioresAoAlvo` | jogo futuro na base não entra em `Observacoes` |
-| 12 | `PrevisaoDemandaServiceTests` | `FormatarTexto_SegueFormatoExato` | 4 linhas, com `Previsão de demanda — BR-26 x Vasco` e `Método: ...` |
-| 13 | `CopilotoTests` | `InterpretarAsync_ConsultaPrevisaoDemanda_DevolveTextoDeterministico` | `Tipo == "resposta"`, `Texto` igual a `FormatarTexto(...)` |
-| 14 | `CopilotoTests` | `InterpretarAsync_ConsultaDesconhecida_LancaDomainException` | mensagem `consulta desconhecida` (regressão) |
+| P1 | `test_modelo.py` | `test_sem_historico` | `metodo == "sem-historico"`, previsto/faixa `None` nas duas rotas |
+| P2 | `test_modelo.py` | `test_media_movel_menos_de_20` | janela de 4 por rota, `previsto`/faixa/erro conforme fórmulas |
+| P3 | `test_modelo.py` | `test_media_movel_rota_sem_observacao_retorna_null` | Bingen `None` quando só há Quitandinha |
+| P4 | `test_modelo.py` | `test_regressao_recupera_coeficientes` | y = 10 + 5·rotaBingen → `regressao`, Bingen 15, Quitandinha 10, erro 1 |
+| P5 | `test_modelo.py` | `test_regressao_clampa_previsto_negativo` | `previsto == 0` |
+| P6 | `test_modelo.py` | `test_matriz_singular_cai_para_media_movel` | `metodo == "media-movel"` |
+| P7 | `test_modelo.py` | `test_arredondar_meio_para_longe_do_zero` | 2.5→3, -2.5→-3, 2.4→2 |
+| P8 | `test_modelo.py` | `test_determinismo` | duas chamadas idênticas → dicionários iguais |
+| P9 | `test_api.py` | `test_health` | 200 `{"status":"ok"}` |
+| P10 | `test_api.py` | `test_prever_contrato_camel_case` | request camelCase → response com `metodo`/`rotas[].faixaMin` e rotas na ordem Quitandinha, Bingen |
+
+**C# (`dotnet test`, sem Python):**
+
+| # | Arquivo | Teste | Espera |
+|---|---|---|---|
+| C1 | `SugestorVeiculosTests` | `Calcular_TabelaDeReferencia` (`[Theory]` com 7 `[InlineData(passageiros, vans, spins, escalar)]`) | 0→(0,0,0); 5→(0,1,0); 9→(0,0,9); 12→(1,0,0); 20→(1,1,0); 24→(2,0,0); 30→(2,0,0) |
+| C2 | `PrevisaoDemandaServiceTests` | `PreverAsync_JogoInexistente_RetornaNull` | `null` |
+| C3 | `PrevisaoDemandaServiceTests` | `PreverAsync_MontaObservacoesDuasPorJogoObservado` | fake recebe 2 obs por jogo anterior, ordem Quitandinha depois Bingen, `Observacoes == 2` |
+| C4 | `PrevisaoDemandaServiceTests` | `PreverAsync_IgnoraJogoAtualEFuturo` | só jogos com `Data < alvo.Data` |
+| C5 | `PrevisaoDemandaServiceTests` | `PreverAsync_IgnoraDesembarcouEParticipanteRemovido` | `Embarcados == 0` |
+| C6 | `PrevisaoDemandaServiceTests` | `PreverAsync_JogoSemCheckinNaoEntra` | jogo sem check-in não gera observação |
+| C7 | `PrevisaoDemandaServiceTests` | `PreverAsync_CalculaSugestaoEMensagens` | 18 → (1,1,0) "abrir 1 van + 1 spin"; 9 → (0,0,9) "não fecha van nem spin — decidir." |
+| C8 | `PrevisaoDemandaServiceTests` | `PreverAsync_PrevistoZero_MensagemSemPrevisao` | `0 embarcados (0–1): sem previsão de passageiros.` |
+| C9 | `PrevisaoDemandaServiceTests` | `PreverAsync_RotaSemPrevisao_RetornaNullSugestaoZero` | `Previsto == null`, vans/spins/escalar 0, mensagem de sem histórico |
+| C10 | `PrevisaoDemandaServiceTests` | `FormatarTexto_Regressao_TextoExato` | 4 linhas exatas, `regressão linear (N observações)` |
+| C11 | `PrevisaoDemandaServiceTests` | `FormatarTexto_MediaMovelESemHistorico_Rotulos` | `média móvel` / `sem histórico` |
+| C12 | `PrevisorDemandaPythonClientTests` | `PreverAsync_SemBaseUrl_LancaDomainException` | `Serviço de previsão não configurado.` |
+| C13 | `PrevisorDemandaPythonClientTests` | `PreverAsync_EnviaContratoEParseiaResposta` | `POST .../prever`, corpo com `observacoes`/`alvo`/`data` `yyyy-MM-dd`/`horarioSaida` `HH:mm`/`rota`; resposta camelCase → `ResultadoPrevisao` |
+| C14 | `PrevisorDemandaPythonClientTests` | `PreverAsync_FalhasELancaDomainException` (um `[Fact]` que percorre, em sequência, os dez cenários: não-2xx, `HttpRequestException`, timeout, JSON inválido, método desconhecido, rota faltando, rota duplicada, rota desconhecida, rota numérica (`"0"`/`"1"`) e rota nula (`[null,null]`)) | `Não foi possível obter a previsão de demanda. Tente novamente.` |
+| C15 | `CopilotoTests` | `InterpretarAsync_ConsultaPrevisaoDemanda_DevolveTextoDeterministico` | `resposta` com o texto de `FormatarTexto` e `acoes` vazio; LLM só escolheu a consulta |
+| C16 | `CopilotoTests` | `InterpretarAsync_ConsultaDesconhecida_LancaDomainException` | `consulta desconhecida` |
+| C17 | `PrevisaoDemandaServiceTests` | `PreverAsync_SomenteVansOuSomenteSpin_MensagensEPluralizacao` | 30 → (2,0,0) `30 embarcados (28–32): abrir 2 vans.`; 5 → (0,1,0) `5 embarcados (4–6): abrir 1 spin (não fecha van).` |
+| C18 | `PrevisorDemandaPythonClientTests` | `PreverAsync_BaseUrlInvalida_LancaDomainException` (`[Theory]`: `nao-e-url`, `ftp://predictor:8000`) | `Serviço de previsão não configurado.`, sem requisição HTTP |
 
 **Verificações de comando:**
 
 | # | Comando | Espera |
 |---|---|---|
-| 15 | `dotnet build backend/CaronaAlvinegra.sln` | 0 erros |
-| 16 | `dotnet test backend/tests/CaronaAlvinegra.Domain.Tests` | 0 falhas |
-| 17 | `npx tsc --noEmit` e `npm run build` em `frontend/` | exit 0 |
-| 18 | `docker compose up -d --build` + `curl -fsS http://127.0.0.1/api/jogos/<id>/previsao-demanda -H "Authorization: Bearer <token>"` | `200` com `metodo` e `rotas` |
-| 19 | `curl -fsS -o /dev/null -w "%{http_code}" http://127.0.0.1/api/jogos/<guid-inexistente>/previsao-demanda -H "Authorization: Bearer <token>"` | `404` |
+| V1 | `dotnet build backend/CaronaAlvinegra.sln` | 0 erros, 0 avisos |
+| V2 | `dotnet test backend/tests/CaronaAlvinegra.Domain.Tests` | 0 falhas |
+| V3 | `docker compose build predictor` | exit 0 |
+| V4 | `docker compose run --rm --no-deps predictor pytest -q` | 0 falhas |
+| V5 | `npx tsc --noEmit` e `npm run build` em `frontend/` | exit 0 |
+| V6 | `docker compose up -d --build` e `docker compose ps` | `db` healthy, `predictor` healthy, `backend` e `frontend` running |
+| V7 | `curl -fsS http://127.0.0.1/api/jogos/{id}/previsao-demanda -H "Authorization: Bearer <token>"` | 200 com `metodo`, `observacoes` e as 2 rotas |
+| V8 | `curl -fsS -o /dev/null -w "%{http_code}" http://127.0.0.1/api/jogos/<guid-inexistente>/previsao-demanda -H "Authorization: Bearer <token>"` | 404 |
+| V9 | `curl -fsS -o /dev/null -w "%{http_code}" http://127.0.0.1/api/jogos/{id}/previsao-demanda` (sem token) | 401 |
+| V10 | `git diff --name-only -- backend/src/CaronaAlvinegra.Domain/Services/Alocador.cs backend/src/CaronaAlvinegra.Domain/Services/UnidadeAlocacao.cs` | vazio |
 
 ## Migration / Rollback
 
-- **Sem migração de banco** (nada é persistido) e sem alteração de contrato HTTP existente.
-- **Rollback:** reverter o commit — o endpoint e a consulta deixam de existir; o prompt volta a não oferecer `previsao_demanda`. Nenhum dado é perdido.
-- **Compatibilidade:** depende de 211 (`CheckinEmbarque`) e 220 (`Jogo.Competicao`/`Jogo.Adversario`) já implementadas; sem elas o projeto não compila.
+- **Sem migração de banco** (nenhuma entidade/tabela nova) e sem alteração de esquema de API existente.
+- **Rollback:** reverter o commit e remover o serviço `predictor` do Compose (`docker compose down --remove-orphans`); o endpoint `/previsao-demanda` e a consulta do Biriba deixam de existir; o resto do sistema não é afetado (o LLM volta a ter só `lista_oficial`).
+- **Operação:** `docker compose up -d --build` reconstrói/sobe o `predictor`; o `backend` só inicia depois do `predictor` ficar `healthy` (`depends_on: service_healthy`). Se o `predictor` cair depois, o backend continua de pé e o endpoint responde `400` com a mensagem de indisponibilidade.

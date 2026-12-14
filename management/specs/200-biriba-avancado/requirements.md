@@ -1,6 +1,6 @@
 ---
 name: biriba-avancado
-status: implemented
+status: audited
 references: V9, ADR-006
 ---
 

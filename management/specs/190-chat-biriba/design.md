@@ -46,7 +46,9 @@ interface MensagemUsuario { id: number; autor: 'usuario'; texto: string; }
 interface MensagemBiribaTexto { id: number; autor: 'biriba'; tipo: 'texto'; texto: string; }
 interface MensagemBiribaProposta {
   id: number; autor: 'biriba'; tipo: 'proposta';
-  resumo: string; acoes: CopilotoAcao[]; status: StatusProposta;
+  resumo: string; acoes: CopilotoAcao[];
+  descricoes: string[]; // descrições congeladas na criação (não recalculadas no render)
+  status: StatusProposta;
 }
 type Mensagem = MensagemUsuario | MensagemBiribaTexto | MensagemBiribaProposta;
 ```
@@ -76,7 +78,7 @@ type Mensagem = MensagemUsuario | MensagemBiribaTexto | MensagemBiribaProposta;
 - `aplicar(mensagem)`:
   1. guarda `!jogoId || ocupado`; `alvo = jogoId`; `setAplicando(true)`; `refs = {}`;
   2. percorre `mensagem.acoes` na ordem: `alocar` → `alocarJogo(alvo)`; `criarVan` → `criarVan(alvo, { rota })` (guarda `ref → id`); `criarSpin` → idem; `mover` → `moverParticipantes(alvo, { participanteIds, destino, destinoId: acao.destinoId ?? refs[destinoRef] ?? null (null quando Fora) })`;
-  3. em sucesso: se mesmo jogo, `marcarStatus(id, 'aplicada')`; `await onRecarregar()`;
+  3. em sucesso: se mesmo jogo, `marcarStatus(id, 'aplicada')`; `await onRecarregar().catch(() => undefined)` (as ações já foram aplicadas: falha no reload **não** pode virar `'falhou'`);
   4. erro: se mesmo jogo, `marcarStatus(id, 'falhou')` e adiciona texto com o erro; `await onRecarregar().catch(() => undefined)`;
   5. `finally setAplicando(false)`.
 
@@ -89,7 +91,7 @@ type Mensagem = MensagemUsuario | MensagemBiribaTexto | MensagemBiribaProposta;
   - `.chat-biriba-mensagens` (ref para scroll):
     - sem jogo: `<p className="chat-biriba-vazio">Selecione um jogo para conversar com o Biriba.</p>`;
     - com jogo, sem mensagens e sem `pensando`: dica com exemplo de comando;
-    - lista de mensagens: usuário → `.chat-msg.usuario` com `<p>`; texto do Biriba → `.chat-msg.biriba` com `<p>` (CSS `white-space: pre-wrap`); proposta → `.chat-msg.biriba` com resumo (se houver), `<ol>` de `descricaoDaAcao`, e `status === 'pendente'` → botões `Aplicar`/`Descartar` (`.acoes.compactas`, `disabled={ocupado}`) ou rótulo de status (`Proposta aplicada.` / `Proposta descartada.` / `Proposta não aplicada.`);
+    - lista de mensagens: usuário → `.chat-msg.usuario` com `<p>`; texto do Biriba → `.chat-msg.biriba` com `<p>` (CSS `white-space: pre-wrap`); proposta → `.chat-msg.biriba` com resumo (se houver), `<ol>` de `descricoes` (congeladas na criação da mensagem; `descricaoDaAcao` é aplicada uma vez ao receber a proposta), e `status === 'pendente'` → botões `Aplicar`/`Descartar` (`.acoes.compactas`, `disabled={ocupado}`) ou rótulo de status (`Proposta aplicada.` / `Proposta descartada.` / `Proposta não aplicada.`);
     - `pensando` → `.chat-msg.biriba.chat-digitando` com `Biriba está digitando…`;
   - `<form className="chat-biriba-composer">`: input (`value={texto}`, `maxLength=500`, `disabled={!jogoId}`, placeholder conforme jogo, `aria-label="Mensagem para o Biriba"`) + `<button type="submit" disabled={!jogoId || ocupado || texto.trim() === ''}>Enviar</button>`.
 - Fora do `<aside>`: `{!aberto && <button type="button" className="biriba-fab" onClick={() => setAberto(true)}><span aria-hidden="true">🐶</span>Biriba</button>}`.

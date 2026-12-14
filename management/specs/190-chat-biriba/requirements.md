@@ -1,6 +1,6 @@
 ---
 name: chat-biriba
-status: implemented
+status: audited
 references: V9
 ---
 

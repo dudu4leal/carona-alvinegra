@@ -6,6 +6,7 @@
 - **Database:** **PostgreSQL**.
 - **Deployment:** **VPS Linux + Docker**.
 - **Platform:** Web (responsive — navegador no celular e no PC).
+- **Serviço auxiliar:** Previsão de demanda em Python (**FastAPI + scikit-learn**), container interno do Compose sem porta publicada (ADR-007).
 
 ## 2. Conceptual Architecture
 

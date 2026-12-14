@@ -96,3 +96,24 @@ This file records architecture decisions that affect the project. Each ADR descr
 **Rationale:** `HttpClient` + formato OpenAI-compatible é o menor acoplamento possível (KISS): troca de fornecedor (Gemini, DeepSeek, Groq, OpenRouter) é só trocar configuração; o determinismo do domínio permanece intacto e testável (testes usam um `ILlmProvider` falso); pseudonimização reduz o dado pessoal exposto; falha da IA não afeta o restante do sistema.
 
 **Consequences:** O sistema passa a ter uma dependência externa opcional (saída HTTPS do backend); o prompt e a validação da saída estruturada fazem parte do contrato de cada spec; não há persistência de dados de IA nem migração de schema.
+
+---
+
+## ADR-007: Serviço Python de previsão de demanda (sidecar interno)
+
+**Date:** 2026-12-14
+**Status:** accepted
+
+**Context:** A V12 (Spec 230) exige um modelo de machine learning para prever passageiros por rota e sugerir vans/spins. O backend é C#/.NET 9 e o ecossistema de ML é Python (scikit-learn); o histórico é pequeno (dezenas de jogos × 2 rotas); o deploy é Docker Compose num VPS de 2 vCPU/2 GB; e a previsão é **consultiva** (não altera o `Alocador` nem o determinismo do domínio).
+
+**Decision:**
+- A previsão é um **serviço Python interno** (`predictor/`), containerizado (FastAPI + Uvicorn + scikit-learn + numpy, versões fixadas em `requirements.txt`), **sem porta publicada** (só a rede interna do Compose).
+- O backend C# mantém o contrato e o domínio: monta o dataset a partir do PostgreSQL, chama `POST {Previsao:BaseUrl}/prever` por uma abstração própria (`IPrevisorDemanda`, na Application) implementada por um `HttpClient` tipado (`PrevisorDemandaPythonClient`, na Infrastructure), aplica `SugestorVeiculos` (regra 12/15/6) e gera o texto determinístico.
+- O modelo (OLS com 6 features + fallback média móvel + sem histórico) vive **só** em Python (`predictor/app/modelo.py`), é puro e determinístico, e é coberto por `pytest`; a matemática **não** é duplicada em C#.
+- Configuração só por ambiente (`Previsao__BaseUrl`; no Compose `http://predictor:8000`). Sem configuração → `400` `Serviço de previsão não configurado.`; serviço fora/resposta inválida → `400` `Não foi possível obter a previsão de demanda. Tente novamente.` — degradação graciosa, como o LLM no ADR-006; o resto do sistema não é afetado.
+- O `CopilotoService` (Biriba) só escolhe a consulta `previsao_demanda`; o número e o texto vêm do backend; o LLM nunca calcula (ADR-006 preservado).
+- `dotnet test` não depende de Python: o cliente HTTP é testado com `StubHttpMessageHandler` e o serviço com `FakePrevisorDemanda`.
+
+**Rationale:** Python/scikit-learn atende à expectativa de ML sem contaminar o backend C#; o sidecar HTTP é o menor acoplamento (contrato JSON explícito, testável dos dois lados, evolução do modelo sem tocar no C#); determinismo e testabilidade são preservados (modelo puro em Python com `pytest`; C# testa contrato, cliente e serviço com fakes). Não publicar porta no host mantém a superfície de ataque igual à atual.
+
+**Consequences:** +1 container e ~250–350 MB de memória no VPS (rever o dimensionamento do Spec 100 se necessário); mais uma toolchain (Python) para manter o modelo; dependências Python fixadas para reprodutibilidade; o endpoint `/previsao-demanda` passa a depender de um serviço interno (healthcheck + `depends_on: service_healthy`); `docker-compose.yml` e `deploy.md` ganham o novo serviço; rollback remove o serviço sem afetar o resto do sistema.

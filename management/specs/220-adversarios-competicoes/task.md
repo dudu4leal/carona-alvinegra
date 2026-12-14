@@ -23,7 +23,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `ls backend/src/CaronaAlvinegra.Domain/Entities/ | grep -E "Adversario.cs|Competicao.cs"` encontra os dois arquivos.
 - [ ] `grep -n "IX_\|HasIndex" backend/src/CaronaAlvinegra.Infrastructure/Data/Configurations/AdversarioConfiguration.cs backend/src/CaronaAlvinegra.Infrastructure/Data/Configurations/CompeticaoConfiguration.cs` encontra os três `HasIndex(...).IsUnique()`.
 - [ ] `dotnet build backend/CaronaAlvinegra.sln` com 0 erros.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 2: `Jogo` com FKs e navegações + propagação + solução compilando
 
@@ -44,7 +44,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -rn "ExistsByAdversarioAsync" backend/tests/CaronaAlvinegra.Domain.Tests` encontra as duas implementações de `FakeJogoRepository` (a de `TestFakes.cs` e a de `JogoServiceTests.cs`).
 - [ ] `dotnet build backend/CaronaAlvinegra.sln` com 0 erros.
 - [ ] `dotnet test backend/tests/CaronaAlvinegra.Domain.Tests` com 0 falhas (os testes existentes de lista oficial continuam com `BR-26` e `Botafogo x Vasco`).
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 3: Repositórios, DTOs, serviços, controllers e DI de adversários/competições
 
@@ -61,7 +61,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -n "api/adversarios" backend/src/CaronaAlvinegra.Api/Controllers/AdversariosController.cs` e `grep -n "api/competicoes" backend/src/CaronaAlvinegra.Api/Controllers/CompeticoesController.cs` encontram as rotas.
 - [ ] `grep -n "AdversarioService\|CompeticaoService" backend/src/CaronaAlvinegra.Api/Program.cs` encontra os dois registros de DI.
 - [ ] `dotnet build backend/CaronaAlvinegra.sln` com 0 erros.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 4: Migração `AddAdversariosECompeticoes`
 
@@ -76,7 +76,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -n "gen_random_uuid" backend/src/CaronaAlvinegra.Infrastructure/Migrations/*AddAdversariosECompeticoes.cs` encontra o backfill.
 - [ ] `grep -n "DropColumn" backend/src/CaronaAlvinegra.Infrastructure/Migrations/*AddAdversariosECompeticoes.cs` encontra as duas colunas antigas.
 - [ ] `dotnet build backend/CaronaAlvinegra.sln` com 0 erros.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 5: Testes de adversário e competição
 
@@ -91,7 +91,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 **Validation:**
 - [ ] `dotnet test backend/tests/CaronaAlvinegra.Domain.Tests` com 0 falhas.
 - [ ] `grep -c "\[Fact\]" backend/tests/CaronaAlvinegra.Domain.Tests/AdversarioServiceTests.cs` ≥ 5 e `grep -c "\[Fact\]" backend/tests/CaronaAlvinegra.Domain.Tests/CompeticaoServiceTests.cs` ≥ 4.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 6: Frontend — tipos e tela Cadastros
 
@@ -106,7 +106,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `ls frontend/src/pages/ | grep -E "CadastrosPage|AdversarioFormPage|CompeticaoFormPage"` encontra os três arquivos.
 - [ ] `grep -n "cadastros" frontend/src/App.tsx frontend/src/components/Layout.tsx frontend/src/components/Icone.tsx` encontra rota, menu e ícone.
 - [ ] `npx tsc --noEmit` em `frontend/` exit 0.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 7: Frontend — formulários de jogo e rótulos
 
@@ -121,7 +121,7 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `grep -rn "adversario\b" frontend/src/pages | grep -v "adversarioId\|adversarioNome\|adversarios\|Adversario"` não retorna nada (campo antigo eliminado).
 - [ ] `grep -n "Selecione…" frontend/src/pages/JogosPage.tsx frontend/src/pages/JogoFormPage.tsx` encontra os selects.
 - [ ] `npx tsc --noEmit` em `frontend/` exit 0; `npm run build` em `frontend/` exit 0.
-**Status:** [ ] pending
+**Status:** [x] done
 
 ### Task 8: Verificação final, migração aplicada e smoke
 
@@ -137,4 +137,4 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 - [ ] `docker compose ps` com `db` healthy e `backend`/`frontend` running.
 - [ ] `curl -fsS http://127.0.0.1/api/jogos -H "Authorization: Bearer <token>"` devolve `competicaoCodigo`, `competicaoNome` e `adversarioNome` preenchidos.
 - [ ] `grep -n "vite-plugin-pwa\|new PackageReference" frontend/package.json backend/src/*/*.csproj` não introduz dependência nova (NFR-002).
-**Status:** [ ] pending
+**Status:** [x] done

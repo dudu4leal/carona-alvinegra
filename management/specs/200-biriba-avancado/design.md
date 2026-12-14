@@ -85,7 +85,7 @@ Helpers: `ResolverPessoas` (vazia → `Proposta de IA inválida: nenhuma pessoa 
 - **`types/index.ts`**: `CopilotoTipoAcao` com as 11 ações; `CopilotoAcao.motorista`; `CopilotoResposta { tipo, resumo, texto, acoes }`; `HistoricoChatItem { autor, texto }`.
 - **`api/client.ts`**: `interpretarComando(jogoId, comando, historico = [])` envia `{ comando, historico }`; `marcarPago(jogoId, participanteId)`; `desmarcarPago(jogoId, participanteId)`; `gerarListaOficial(jogoId)`.
 - **`components/ChatBiriba.tsx`**:
-  - `montarHistorico()`: últimas 6 mensagens → `{ autor, texto }` (proposta: `resumo` + linhas de `descricaoDaAcao`); usado por `enviarTexto` antes de adicionar a mensagem atual.
+  - `montarHistorico()`: últimas 6 mensagens → `{ autor, texto }` (proposta: `resumo` + `descricoes`); usado por `enviarTexto` antes de adicionar a mensagem atual.
   - `rotuloDoVeiculo(id)`: `Van N (Rota)` / `Spin (Rota)` / `veículo`.
   - `descricaoDaAcao`: novas descrições (`Remover ...`, `Definir ... como responsável da ... (motorista: ...)`, `Convocar ...`, `Desconvocar ...`, `Marcar pagamento de ...`, `Desmarcar pagamento de ...`).
   - `situacao(rota?)`: opcionalmente registra mensagem `Situação — <rota>` e chama `explicarAlocacao(alvo, rota)`.
