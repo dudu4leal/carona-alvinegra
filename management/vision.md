@@ -60,3 +60,13 @@ Publica o sistema para uso real do Jones em um VPS Linux, empacotado com Docker 
 Mostra a alocação do jeito que o Jones decide: por rota, com os **nomes das pessoas** em cada van e spin, e um diagnóstico explícito de viabilidade (`12 confirmados → van possível`; `7 confirmados → faltam 5, não cabe na spin`). O Jones cria e remove vans/spins, move grupos ou pessoas individuais e força uma van abaixo de 12 quando ele sabe que mais gente vai pagar. O cadastro deixa de exigir grupo: cada participante tem a própria **rota**, e o grupo (quando existe) mantém a sua, com validação de igualdade.
 
 **Delivered by:** Spec 120 (alocacao-manual), Spec 160 (alocacao-manual-outra-rota)
+
+### V9: Assistência por IA (explicação e copiloto)
+O Jones ganha duas assistências opcionais com LLM, sempre em volta do motor determinístico:
+
+- **Explicação da alocação em linguagem natural:** resumo em pt-BR do resultado atual (confirmados/pendentes por rota, pessoas em cada van/spin, escalados), somente leitura e **sem recalcular** nada.
+- **Copiloto de operação:** interpreta um comando em pt-BR e propõe chamadas à API existente (`alocar`, criar van/spin, mover), mostrando um diff que só é aplicado depois da confirmação explícita do Jones.
+
+O LLM apenas **interpreta e explica**; o `Alocador` determinístico continua decidindo. Nomes de pessoas e grupos são **pseudonimizados** antes de sair do backend, o provider é configurado por variável de ambiente (OpenAI-compatible, com degradação graciosa) e o sistema continua funcionando normalmente sem IA configurada. No frontend, explicação e copiloto ficam no painel lateral de chat **Biriba** (botão "Situação" + conversa por mensagens). O Biriba também responde perguntas sobre o jogo, mantém memória curta da conversa, oferece atalhos (incluindo "Situação" por rota e lista oficial) e propõe ações de convocação, pagamento, responsável de van e remoção de veículos, sempre com validação determinística e confirmação antes de aplicar.
+
+**Delivered by:** Spec 170 (explicacao-alocacao), Spec 180 (copiloto-operacao), Spec 190 (chat-biriba), Spec 200 (biriba-avancado)

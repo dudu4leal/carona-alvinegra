@@ -34,7 +34,11 @@
 | 130 | listas-ordenacao-e-edicao | audited | V1 |
 | 140 | convocacao-jogo | audited | V1, V2 |
 | 150 | design-system-ui | audited | V6 |
-| 160 | alocacao-manual-outra-rota | implemented | V8 |
+| 160 | alocacao-manual-outra-rota | audited | V8 |
+| 170 | explicacao-alocacao | audited | V9, ADR-006 |
+| 180 | copiloto-operacao | audited | V9, ADR-006 |
+| 190 | chat-biriba | implemented | V9 |
+| 200 | biriba-avancado | implemented | V9, ADR-006 |
 
 > Backlog ainda **não especificado** (ideias de produto, IA e melhorias): `management/ideias-futuras/ideias.md`.
 
@@ -59,4 +63,8 @@
                           └─> 160 (alocacao-manual-outra-rota) [depende de 120; libera mover manualmente para van/spin de outra rota]
                                 └─> 140 (convocacao-jogo)     [depende de 50, 60, 70, 90, 130; supersede o escopo de pagamentos/alocação de 60/70]
                                       └─> 150 (design-system-ui) [depende de 90, 130, 140; supersede o estilo visual de 90/130/140]
+                                            └─> 170 (explicacao-alocacao) [depende de 70, 120, 140, 150; cria a infra de LLM (ADR-006)]
+                                                  └─> 180 (copiloto-operacao) [depende de 120, 140, 150, 170]
+                                                        └─> 190 (chat-biriba) [depende de 150, 170, 180; nova UI de chat no frontend]
+                                                              └─> 200 (biriba-avancado) [depende de 170, 180, 190; perguntas, memória, atalhos e mais ações]
 ```

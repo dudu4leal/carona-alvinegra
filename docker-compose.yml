@@ -29,6 +29,9 @@ services:
       Jwt__ExpirationMinutes: "480"
       SeedAdmin__Email: ${SEED_ADMIN_EMAIL:?SEED_ADMIN_EMAIL ausente no .env}
       SeedAdmin__Password: ${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD ausente no .env}
+      Llm__ApiKey: ${LLM_API_KEY:-}
+      Llm__BaseUrl: ${LLM_BASE_URL:-}
+      Llm__Model: ${LLM_MODEL:-}
     depends_on:
       db:
         condition: service_healthy

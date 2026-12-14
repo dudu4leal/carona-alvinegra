@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using CaronaAlvinegra.Api;
 using CaronaAlvinegra.Api.Middleware;
 using CaronaAlvinegra.Application.Interfaces;
+using CaronaAlvinegra.Application.Options;
 using CaronaAlvinegra.Application.Services;
 using CaronaAlvinegra.Domain.Services;
 using CaronaAlvinegra.Infrastructure.Data;
@@ -72,6 +73,11 @@ builder.Services.AddScoped<IListaEsperaRepository, ListaEsperaRepository>();
 builder.Services.AddScoped<Alocador>();
 builder.Services.AddScoped<AlocacaoService>();
 builder.Services.AddScoped<ListaOficialService>();
+builder.Services.Configure<LlmOptions>(builder.Configuration.GetSection("Llm"));
+builder.Services.AddHttpClient<ILlmProvider, OpenAiCompativelLlmProvider>();
+builder.Services.AddScoped<Pseudonimizador>();
+builder.Services.AddScoped<ExplicacaoAlocacaoService>();
+builder.Services.AddScoped<CopilotoService>();
 
 var app = builder.Build();
 

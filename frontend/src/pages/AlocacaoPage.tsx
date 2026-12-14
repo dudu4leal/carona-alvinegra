@@ -1,4 +1,5 @@
 import CabecalhoPagina from '../components/CabecalhoPagina';
+import ChatBiriba from '../components/ChatBiriba';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import axios from 'axios';
@@ -533,7 +534,8 @@ export default function AlocacaoPage() {
   }
 
   return (
-    <section>
+    <div className="alocacao-layout">
+      <section className="alocacao-conteudo">
       <CabecalhoPagina titulo="Alocação" subtitulo="Distribua os convocados em vans e spins." />
 
       {erro && <p className="erro">{erro}</p>}
@@ -818,7 +820,7 @@ export default function AlocacaoPage() {
 
                       {escalados.length > 0 && (
                         <>
-                          <p className="vazio">Confirmados sem vaga ({escalados.length})</p>
+                          <p className="vazio">Em espera ({escalados.length})</p>
                           <ul className="lista-pessoas">
                             {escalados.map((participanteId) => (
                               <PessoaArrastavel
@@ -829,7 +831,7 @@ export default function AlocacaoPage() {
                                 disabled={processando}
                               >
                                 {rotuloDoParticipante(participanteId)}
-                                <span className="marca">escalado</span>
+                                <span className="marca">em espera</span>
                               </PessoaArrastavel>
                             ))}
                           </ul>
@@ -880,6 +882,14 @@ export default function AlocacaoPage() {
           })}
         </DndContext>
       )}
-    </section>
+      </section>
+
+      <ChatBiriba
+        jogoId={jogoId}
+        alocacoes={alocacoes}
+        participantes={participantes}
+        onRecarregar={recarregar}
+      />
+    </div>
   );
 }

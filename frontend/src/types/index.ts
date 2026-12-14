@@ -75,6 +75,46 @@ export interface ListaOficial {
   texto: string;
 }
 
+export interface ExplicacaoAlocacao {
+  texto: string;
+}
+
+export type CopilotoTipoAcao =
+  | 'alocar'
+  | 'criarVan'
+  | 'criarSpin'
+  | 'mover'
+  | 'removerVan'
+  | 'removerSpin'
+  | 'definirResponsavel'
+  | 'convocar'
+  | 'desconvocar'
+  | 'marcarPagamento'
+  | 'desmarcarPagamento';
+
+export interface CopilotoAcao {
+  tipo: CopilotoTipoAcao;
+  rota?: Rota | null;
+  ref?: string | null;
+  participanteIds?: string[] | null;
+  destino?: DestinoAlocacao | null;
+  destinoId?: string | null;
+  destinoRef?: string | null;
+  motorista?: string | null;
+}
+
+export interface CopilotoResposta {
+  tipo: 'proposta' | 'resposta';
+  resumo: string;
+  texto: string;
+  acoes: CopilotoAcao[];
+}
+
+export interface HistoricoChatItem {
+  autor: 'usuario' | 'biriba';
+  texto: string;
+}
+
 export interface LoginResponse {
   token: string;
 }

@@ -1,3 +1,4 @@
+using System.Net;
 using CaronaAlvinegra.Application.Interfaces;
 using CaronaAlvinegra.Application.Services;
 using CaronaAlvinegra.Domain.Entities;
@@ -263,4 +264,74 @@ internal sealed class CenarioAlocacao
 
     public void Pagar(Jogo jogo, Participante participante) =>
         Pagar(jogo, new[] { participante.Id });
+}
+
+internal sealed class StubHttpMessageHandler : HttpMessageHandler
+{
+    public Func<HttpRequestMessage, HttpResponseMessage> Responder { get; set; } =
+        _ => new HttpResponseMessage(HttpStatusCode.OK);
+
+    public HttpRequestMessage? UltimaRequisicao { get; private set; }
+    public string? UltimoCorpo { get; private set; }
+
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
+        UltimaRequisicao = request;
+        UltimoCorpo = request.Content is null
+            ? null
+            : await request.Content.ReadAsStringAsync(cancellationToken);
+
+        return Responder(request);
+    }
+}
+
+internal sealed class FakeLlmProvider : ILlmProvider
+{
+    public string Resposta { get; set; } = string.Empty;
+    public List<(string Sistema, string Usuario)> Chamadas { get; } = new();
+
+    public Task<string> GerarAsync(
+        string promptSistema,
+        string promptUsuario,
+        CancellationToken cancellationToken = default)
+    {
+        Chamadas.Add((promptSistema, promptUsuario));
+        return Task.FromResult(Resposta);
+    }
+}
+
+internal sealed class CenarioIa
+{
+    public CenarioAlocacao Base { get; } = new();
+    public FakeLlmProvider Llm { get; } = new();
+    public Pseudonimizador Pseudonimizador { get; } = new();
+    public ExplicacaoAlocacaoService Explicacao { get; }
+    public ListaOficialService Lista { get; }
+    public CopilotoService Copiloto { get; }
+
+    public CenarioIa()
+    {
+        Explicacao = new ExplicacaoAlocacaoService(
+            Base.Jogos,
+            Base.Service,
+            Base.Participantes,
+            Base.Grupos,
+            Llm,
+            Pseudonimizador);
+
+        Lista = new ListaOficialService(Base.Jogos, Base.Alocacoes, Base.Participantes);
+
+        Copiloto = new CopilotoService(
+            Base.Jogos,
+            Base.Service,
+            Base.Participantes,
+            Base.Grupos,
+            Base.Convocacoes,
+            Base.Pagamentos,
+            Lista,
+            Llm,
+            Pseudonimizador);
+    }
 }

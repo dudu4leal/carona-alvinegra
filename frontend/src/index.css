@@ -817,6 +817,197 @@ th[aria-sort='descending'] .ordenar {
   font-weight: 700;
 }
 
+/* ---------- Chat Biriba ---------- */
+
+.alocacao-layout {
+  display: flex;
+  gap: 1.25rem;
+  align-items: flex-start;
+}
+
+.alocacao-conteudo {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.biriba-fab {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.7rem 1rem;
+  border-radius: 999px;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--ink-contraste);
+  box-shadow: var(--sombra-3);
+  font-weight: 700;
+}
+
+.biriba-fab:hover {
+  background: var(--ink-soft);
+  border-color: var(--ink-soft);
+}
+
+.chat-biriba {
+  flex: 0 0 360px;
+  width: 360px;
+  position: sticky;
+  top: 1rem;
+  height: calc(100vh - 7rem);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--raio-g);
+  box-shadow: var(--sombra-2);
+  overflow: hidden;
+}
+
+.chat-biriba.fechado {
+  display: none;
+}
+
+.chat-biriba-topo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.8rem 0.95rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-muted);
+}
+
+.chat-biriba-topo h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.chat-biriba-topo .acoes button {
+  padding: 0.32rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+.chat-biriba-chips {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.55rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  overflow-x: auto;
+}
+
+.chat-biriba-chips button {
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.chat-biriba-mensagens {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  background: var(--surface-muted);
+}
+
+.chat-biriba-vazio {
+  margin: auto 0;
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+
+.chat-msg {
+  max-width: 88%;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--raio);
+  font-size: 0.88rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.chat-msg p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.chat-msg ol {
+  margin: 0.45rem 0 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.chat-msg .acoes {
+  margin-top: 0.5rem;
+}
+
+.chat-msg.usuario {
+  align-self: flex-end;
+  background: var(--ink);
+  color: var(--ink-contraste);
+  border-bottom-right-radius: var(--raio-p);
+}
+
+.chat-msg.biriba {
+  align-self: flex-start;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-bottom-left-radius: var(--raio-p);
+  box-shadow: var(--sombra-1);
+}
+
+.chat-status {
+  margin-top: 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--ink-muted);
+}
+
+.chat-digitando {
+  font-style: italic;
+  color: var(--ink-muted);
+}
+
+.chat-biriba-composer {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.7rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.chat-biriba-composer input {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 1020px) {
+  .chat-biriba {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    width: min(380px, 100vw);
+    height: auto;
+    border-radius: 0;
+    box-shadow: var(--sombra-3);
+  }
+}
+
 /* ---------- Responsivo ---------- */
 
 @media (max-width: 820px) {

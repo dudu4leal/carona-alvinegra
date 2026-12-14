@@ -147,3 +147,17 @@ ambiental, não de implementação. O backend (`346MB`) está dentro do limite e
 **Dados de teste:** o grupo e o participante criados para o item 10 foram removidos após a verificação
 (`DELETE /api/participantes/{id}` e `DELETE /api/grupos/{id}`, ambos HTTP 204). O volume `pgdata` foi
 mantido, por isso a stack continua com o schema aplicado e o usuário Jones semeado.
+
+## IA (opcional)
+
+A explicação da alocação (Spec 170) e o copiloto (Spec 180) usam um provedor
+LLM OpenAI-compatible configurado por três variáveis opcionais no `.env`:
+
+| Chave | Descrição |
+|---|---|
+| `LLM_API_KEY` | chave do provedor (ex.: Google Gemini / Groq / OpenRouter) |
+| `LLM_BASE_URL` | base URL OpenAI-compatible (padrão de exemplo: `https://generativelanguage.googleapis.com/v1beta/openai`) |
+| `LLM_MODEL` | id do modelo (padrão de exemplo: `gemini-3.1-flash-lite`) |
+
+Sem essas chaves a stack sobe normalmente; os endpoints de IA respondem
+HTTP 400 `Serviço de IA não configurado.` e o resto do sistema funciona igual.

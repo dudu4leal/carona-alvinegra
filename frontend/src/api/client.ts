@@ -3,10 +3,16 @@ import type {
   Alocacao,
   Convocado,
   ConvocarParticipantesRequest,
+  CopilotoResposta,
   CriarSpinRequest,
   CriarVanRequest,
   DefinirResponsavelVanRequest,
+  DesmarcarPagamento,
+  ExplicacaoAlocacao,
+  HistoricoChatItem,
+  ListaOficial,
   MoverParticipantesRequest,
+  Rota,
   RotaResumo,
   SpinAlocado,
   VanAlocada,
@@ -156,4 +162,36 @@ export function desconvocarParticipante(
   return api
     .delete(`/api/jogos/${jogoId}/participantes/${participanteId}`)
     .then(() => undefined);
+}
+
+export function explicarAlocacao(jogoId: string, rota?: Rota): Promise<ExplicacaoAlocacao> {
+  return api
+    .post<ExplicacaoAlocacao>(`/api/jogos/${jogoId}/alocacao/explicacao`, rota ? { rota } : {})
+    .then((response) => response.data);
+}
+
+export function interpretarComando(
+  jogoId: string,
+  comando: string,
+  historico: HistoricoChatItem[] = [],
+): Promise<CopilotoResposta> {
+  return api
+    .post<CopilotoResposta>(`/api/jogos/${jogoId}/copiloto/interpretar`, { comando, historico })
+    .then((response) => response.data);
+}
+
+export function marcarPago(jogoId: string, participanteId: string): Promise<void> {
+  return api
+    .post(`/api/jogos/${jogoId}/pagamentos/${participanteId}/marcar-pago`)
+    .then(() => undefined);
+}
+
+export function desmarcarPago(jogoId: string, participanteId: string): Promise<DesmarcarPagamento> {
+  return api
+    .post<DesmarcarPagamento>(`/api/jogos/${jogoId}/pagamentos/${participanteId}/desmarcar-pago`)
+    .then((response) => response.data);
+}
+
+export function gerarListaOficial(jogoId: string): Promise<ListaOficial> {
+  return api.get<ListaOficial>(`/api/jogos/${jogoId}/lista`).then((response) => response.data);
 }

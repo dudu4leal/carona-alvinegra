@@ -158,17 +158,17 @@ export default function JogoVansPage() {
                       {van.motorista ? ` · Motorista: ${van.motorista}` : ''}
                     </h3>
                     <ol>
-                      {van.participanteIds.map((participanteId, posicao) => (
-                        <li key={participanteId}>
-                          {posicao + 1}. {rotulo(participanteId)}
-                          {rotaDeOrigem(participanteId, rota) && (
-                            <span className="selo selo-rota">
-                              {rotaDeOrigem(participanteId, rota)}
-                            </span>
-                          )}
-                          {participanteId === van.responsavelId ? ' (Resp)' : ''}
-                        </li>
-                      ))}
+                      {van.participanteIds.map((participanteId, posicao) => {
+                        const origem = rotaDeOrigem(participanteId, rota);
+
+                        return (
+                          <li key={participanteId}>
+                            {posicao + 1}. {rotulo(participanteId)}
+                            {origem && <span className="selo selo-rota">{origem}</span>}
+                            {participanteId === van.responsavelId ? ' (Resp)' : ''}
+                          </li>
+                        );
+                      })}
                     </ol>
                   </div>
                 ))
@@ -182,16 +182,16 @@ export default function JogoVansPage() {
                     Spin · {alocacao.spin.ocupacao}/{CAPACIDADE_SPIN}
                   </h3>
                   <ol>
-                    {alocacao.spin.participanteIds.map((participanteId, posicao) => (
-                      <li key={participanteId}>
-                        {posicao + 1}. {rotulo(participanteId)}
-                        {rotaDeOrigem(participanteId, rota) && (
-                          <span className="selo selo-rota">
-                            {rotaDeOrigem(participanteId, rota)}
-                          </span>
-                        )}
-                      </li>
-                    ))}
+                    {alocacao.spin.participanteIds.map((participanteId, posicao) => {
+                      const origem = rotaDeOrigem(participanteId, rota);
+
+                      return (
+                        <li key={participanteId}>
+                          {posicao + 1}. {rotulo(participanteId)}
+                          {origem && <span className="selo selo-rota">{origem}</span>}
+                        </li>
+                      );
+                    })}
                   </ol>
                 </div>
               )}
@@ -202,7 +202,7 @@ export default function JogoVansPage() {
 
                   {escalados.length > 0 && (
                     <p>
-                      Sem vaga ({escalados.length}):{' '}
+                      Em espera ({escalados.length}):{' '}
                       {escalados.map((participanteId) => rotulo(participanteId)).join(', ')}
                     </p>
                   )}
