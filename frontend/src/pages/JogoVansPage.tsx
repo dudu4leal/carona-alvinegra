@@ -120,7 +120,7 @@ export default function JogoVansPage() {
       <div className="formulario">
         <p>
           <strong>
-            {jogo?.competicaoCodigo} — {jogo?.adversario}
+            {jogo?.competicaoCodigo} — {jogo?.adversarioNome}
           </strong>
         </p>
         <button type="button" onClick={() => navigate('/jogos')}>

@@ -4,13 +4,15 @@ import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, apiErrorMessage } from '../api/client';
-import type { Jogo, JogoRequest } from '../types';
+import type { Adversario, Competicao, Jogo, JogoRequest } from '../types';
 
 export default function JogosPage() {
   const navigate = useNavigate();
   const [jogos, setJogos] = useState<Jogo[]>([]);
-  const [competicaoCodigo, setCompeticaoCodigo] = useState('');
-  const [adversario, setAdversario] = useState('');
+  const [competicoes, setCompeticoes] = useState<Competicao[]>([]);
+  const [adversarios, setAdversarios] = useState<Adversario[]>([]);
+  const [competicaoId, setCompeticaoId] = useState('');
+  const [adversarioId, setAdversarioId] = useState('');
   const [data, setData] = useState('');
   const [horarioSaida, setHorarioSaida] = useState('');
   const [pontoEmbarque, setPontoEmbarque] = useState('');
@@ -21,8 +23,15 @@ export default function JogosPage() {
     setCarregando(true);
 
     try {
-      const { data: jogosApi } = await api.get<Jogo[]>('/api/jogos');
-      setJogos(jogosApi);
+      const [jogosRes, competicoesRes, adversariosRes] = await Promise.all([
+        api.get<Jogo[]>('/api/jogos'),
+        api.get<Competicao[]>('/api/competicoes'),
+        api.get<Adversario[]>('/api/adversarios'),
+      ]);
+
+      setJogos(jogosRes.data);
+      setCompeticoes(competicoesRes.data);
+      setAdversarios(adversariosRes.data);
       setErro('');
     } catch (error) {
       setErro(apiErrorMessage(error));
@@ -36,8 +45,8 @@ export default function JogosPage() {
   }, [carregar]);
 
   function limpar() {
-    setCompeticaoCodigo('');
-    setAdversario('');
+    setCompeticaoId('');
+    setAdversarioId('');
     setData('');
     setHorarioSaida('');
     setPontoEmbarque('');
@@ -52,8 +61,8 @@ export default function JogosPage() {
     event.preventDefault();
 
     const payload: JogoRequest = {
-      competicaoCodigo,
-      adversario,
+      competicaoId,
+      adversarioId,
       data,
       horarioSaida,
       pontoEmbarque,
@@ -69,7 +78,7 @@ export default function JogosPage() {
   }
 
   async function excluir(jogo: Jogo) {
-    const rotulo = `${jogo.competicaoCodigo} — ${jogo.adversario}`;
+    const rotulo = `${jogo.competicaoCodigo} — ${jogo.adversarioNome}`;
 
     if (!window.confirm(`Excluir "${rotulo}"? Esta ação não pode ser desfeita.`)) {
       return;
@@ -91,18 +100,27 @@ export default function JogosPage() {
 
       <form onSubmit={(event) => void salvar(event)} className="formulario">
         <label>
-          Código
-          <input
-            value={competicaoCodigo}
-            onChange={(event) => setCompeticaoCodigo(event.target.value)}
-            placeholder="BR-26"
-            required
-          />
+          Competição
+          <select value={competicaoId} onChange={(event) => setCompeticaoId(event.target.value)} required>
+            <option value="">Selecione…</option>
+            {competicoes.map((competicao) => (
+              <option key={competicao.id} value={competicao.id}>
+                {competicao.nome} — {competicao.codigo}
+              </option>
+            ))}
+          </select>
         </label>
 
         <label>
           Adversário
-          <input value={adversario} onChange={(event) => setAdversario(event.target.value)} required />
+          <select value={adversarioId} onChange={(event) => setAdversarioId(event.target.value)} required>
+            <option value="">Selecione…</option>
+            {adversarios.map((adversario) => (
+              <option key={adversario.id} value={adversario.id}>
+                {adversario.nome}
+              </option>
+            ))}
+          </select>
         </label>
 
         <label>
@@ -158,7 +176,7 @@ export default function JogosPage() {
             {jogos.map((jogo) => (
               <tr key={jogo.id}>
                 <td><span className="selo selo-rota">{jogo.competicaoCodigo}</span></td>
-                <td>{jogo.adversario}</td>
+                <td>{jogo.adversarioNome}</td>
                 <td>{formatarData(jogo.data)}</td>
                 <td>{jogo.horarioSaida.slice(0, 5)}</td>
                 <td>{jogo.pontoEmbarque}</td>

@@ -15,10 +15,34 @@ export interface Grupo {
   participantes: Participante[];
 }
 
+export interface Adversario {
+  id: string;
+  nome: string;
+  logo: string | null;
+}
+
+export interface Competicao {
+  id: string;
+  nome: string;
+  codigo: string;
+}
+
+export interface AdversarioRequest {
+  nome: string;
+}
+
+export interface CompeticaoRequest {
+  nome: string;
+  codigo: string;
+}
+
 export interface Jogo {
   id: string;
+  competicaoId: string;
+  competicaoNome: string;
   competicaoCodigo: string;
-  adversario: string;
+  adversarioId: string;
+  adversarioNome: string;
   data: string;
   horarioSaida: string;
   pontoEmbarque: string;
@@ -132,8 +156,8 @@ export interface ParticipanteRequest {
 }
 
 export interface JogoRequest {
-  competicaoCodigo: string;
-  adversario: string;
+  competicaoId: string;
+  adversarioId: string;
   data: string;
   horarioSaida: string;
   pontoEmbarque: string;
@@ -170,4 +194,11 @@ export interface Convocado {
 
 export interface ConvocarParticipantesRequest {
   participanteIds: string[];
+}
+
+export interface Checkin {
+  participanteId: string;
+  jogoId: string;
+  embarcou: boolean;
+  horarioCheckin: string | null;
 }

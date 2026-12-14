@@ -14,6 +14,11 @@ import JogoVansPage from './pages/JogoVansPage';
 import PagamentosPage from './pages/PagamentosPage';
 import AlocacaoPage from './pages/AlocacaoPage';
 import ListaPage from './pages/ListaPage';
+import DiaDoJogoPage from './pages/DiaDoJogoPage';
+import AdversariosPage from './pages/AdversariosPage';
+import CompeticoesPage from './pages/CompeticoesPage';
+import AdversarioFormPage from './pages/AdversarioFormPage';
+import CompeticaoFormPage from './pages/CompeticaoFormPage';
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { token } = useAuth();
@@ -45,6 +50,12 @@ export default function App() {
         <Route path="/pagamentos" element={<PagamentosPage />} />
         <Route path="/alocacao" element={<AlocacaoPage />} />
         <Route path="/lista" element={<ListaPage />} />
+        <Route path="/dia-do-jogo" element={<DiaDoJogoPage />} />
+        <Route path="/adversarios" element={<AdversariosPage />} />
+        <Route path="/adversarios/:id" element={<AdversarioFormPage />} />
+        <Route path="/competicoes" element={<CompeticoesPage />} />
+        <Route path="/competicoes/:id" element={<CompeticaoFormPage />} />
+        <Route path="/cadastros/*" element={<Navigate to="/adversarios" replace />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

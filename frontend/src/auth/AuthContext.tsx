@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, clearToken, getToken, setToken } from '../api/client';
+import { sincronizarFila } from '../pwa/filaCheckins';
 import type { LoginResponse } from '../types';
 
 interface AuthContextValue {
@@ -22,6 +23,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     setToken(data.token);
     setTokenState(data.token);
+    void sincronizarFila();
   }, []);
 
   const logout = useCallback(() => {

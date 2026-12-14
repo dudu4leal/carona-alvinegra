@@ -10,6 +10,9 @@ const NAVEGACAO: { para: string; label: string; icone: NomeIcone }[] = [
   { para: '/pagamentos', label: 'Pagamentos', icone: 'pagamentos' },
   { para: '/alocacao', label: 'Alocação', icone: 'alocacao' },
   { para: '/lista', label: 'Lista oficial', icone: 'lista' },
+  { para: '/dia-do-jogo', label: 'Dia do jogo', icone: 'embarque' },
+  { para: '/adversarios', label: 'Adversários', icone: 'adversarios' },
+  { para: '/competicoes', label: 'Competições', icone: 'competicoes' },
 ];
 
 export default function Layout() {

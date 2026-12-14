@@ -3,13 +3,15 @@ import type { FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { api, apiErrorMessage } from '../api/client';
-import type { Jogo, JogoRequest } from '../types';
+import type { Adversario, Competicao, Jogo, JogoRequest } from '../types';
 
 export default function JogoFormPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [competicaoCodigo, setCompeticaoCodigo] = useState('');
-  const [adversario, setAdversario] = useState('');
+  const [competicoes, setCompeticoes] = useState<Competicao[]>([]);
+  const [adversarios, setAdversarios] = useState<Adversario[]>([]);
+  const [competicaoId, setCompeticaoId] = useState('');
+  const [adversarioId, setAdversarioId] = useState('');
   const [data, setData] = useState('');
   const [horarioSaida, setHorarioSaida] = useState('');
   const [pontoEmbarque, setPontoEmbarque] = useState('');
@@ -28,14 +30,22 @@ export default function JogoFormPage() {
 
     void (async () => {
       try {
-        const { data: jogo } = await api.get<Jogo>(`/api/jogos/${id}`);
+        const [jogoRes, competicoesRes, adversariosRes] = await Promise.all([
+          api.get<Jogo>(`/api/jogos/${id}`),
+          api.get<Competicao[]>('/api/competicoes'),
+          api.get<Adversario[]>('/api/adversarios'),
+        ]);
 
         if (!ativo) {
           return;
         }
 
-        setCompeticaoCodigo(jogo.competicaoCodigo);
-        setAdversario(jogo.adversario);
+        const jogo = jogoRes.data;
+
+        setCompeticoes(competicoesRes.data);
+        setAdversarios(adversariosRes.data);
+        setCompeticaoId(jogo.competicaoId);
+        setAdversarioId(jogo.adversarioId);
         setData(jogo.data.slice(0, 10));
         setHorarioSaida(jogo.horarioSaida.slice(0, 5));
         setPontoEmbarque(jogo.pontoEmbarque);
@@ -69,8 +79,8 @@ export default function JogoFormPage() {
     }
 
     const payload: JogoRequest = {
-      competicaoCodigo,
-      adversario,
+      competicaoId,
+      adversarioId,
       data,
       horarioSaida,
       pontoEmbarque,
@@ -107,21 +117,27 @@ export default function JogoFormPage() {
       ) : (
         <form onSubmit={(event) => void salvar(event)} className="formulario">
           <label>
-            Código
-            <input
-              value={competicaoCodigo}
-              onChange={(event) => setCompeticaoCodigo(event.target.value)}
-              required
-            />
+            Competição
+            <select value={competicaoId} onChange={(event) => setCompeticaoId(event.target.value)} required>
+              <option value="">Selecione…</option>
+              {competicoes.map((competicao) => (
+                <option key={competicao.id} value={competicao.id}>
+                  {competicao.nome} — {competicao.codigo}
+                </option>
+              ))}
+            </select>
           </label>
 
           <label>
             Adversário
-            <input
-              value={adversario}
-              onChange={(event) => setAdversario(event.target.value)}
-              required
-            />
+            <select value={adversarioId} onChange={(event) => setAdversarioId(event.target.value)} required>
+              <option value="">Selecione…</option>
+              {adversarios.map((adversario) => (
+                <option key={adversario.id} value={adversario.id}>
+                  {adversario.nome}
+                </option>
+              ))}
+            </select>
           </label>
 
           <label>

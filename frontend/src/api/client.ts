@@ -1,6 +1,7 @@
 import axios from 'axios';
 import type {
   Alocacao,
+  Checkin,
   Convocado,
   ConvocarParticipantesRequest,
   CopilotoResposta,
@@ -194,4 +195,22 @@ export function desmarcarPago(jogoId: string, participanteId: string): Promise<D
 
 export function gerarListaOficial(jogoId: string): Promise<ListaOficial> {
   return api.get<ListaOficial>(`/api/jogos/${jogoId}/lista`).then((response) => response.data);
+}
+
+export function obterCheckins(jogoId: string): Promise<Checkin[]> {
+  return api
+    .get<Checkin[]>(`/api/jogos/${jogoId}/checkins`)
+    .then((response) => response.data);
+}
+
+export function embarcar(jogoId: string, participanteId: string): Promise<Checkin> {
+  return api
+    .post<Checkin>(`/api/jogos/${jogoId}/checkins/${participanteId}/embarcar`)
+    .then((response) => response.data);
+}
+
+export function desembarcar(jogoId: string, participanteId: string): Promise<Checkin> {
+  return api
+    .post<Checkin>(`/api/jogos/${jogoId}/checkins/${participanteId}/desembarcar`)
+    .then((response) => response.data);
 }

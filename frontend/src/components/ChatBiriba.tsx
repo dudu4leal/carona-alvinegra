@@ -40,6 +40,7 @@ interface MensagemBiribaProposta {
   tipo: 'proposta';
   resumo: string;
   acoes: CopilotoAcao[];
+  descricoes: string[];
   status: StatusProposta;
 }
 
@@ -199,7 +200,7 @@ export default function ChatBiriba({ jogoId, alocacoes, participantes, onRecarre
         return { autor: 'biriba' as const, texto: mensagem.texto };
       }
 
-      const acoes = mensagem.acoes.map(descricaoDaAcao).join('\n');
+      const acoes = mensagem.descricoes.join('\n');
       const texto = mensagem.resumo ? `${mensagem.resumo}\n${acoes}` : acoes;
 
       return { autor: 'biriba' as const, texto };
@@ -290,6 +291,7 @@ export default function ChatBiriba({ jogoId, alocacoes, participantes, onRecarre
           tipo: 'proposta',
           resumo: resposta.resumo,
           acoes: resposta.acoes,
+          descricoes: resposta.acoes.map(descricaoDaAcao),
           status: 'pendente',
         });
       }
@@ -367,7 +369,8 @@ export default function ChatBiriba({ jogoId, alocacoes, participantes, onRecarre
         marcarStatus(mensagem.id, 'aplicada');
       }
 
-      await onRecarregar();
+      // As ações já foram aplicadas: uma falha no reload não pode virar "Proposta não aplicada."
+      await onRecarregar().catch(() => undefined);
     } catch (error) {
       const erro = apiErrorMessage(error);
 
@@ -469,8 +472,8 @@ export default function ChatBiriba({ jogoId, alocacoes, participantes, onRecarre
               <div key={mensagem.id} className="chat-msg biriba">
                 {mensagem.resumo && <p>{mensagem.resumo}</p>}
                 <ol>
-                  {mensagem.acoes.map((acao, indice) => (
-                    <li key={indice}>{descricaoDaAcao(acao)}</li>
+                  {mensagem.descricoes.map((descricao, indice) => (
+                    <li key={indice}>{descricao}</li>
                   ))}
                 </ol>
 

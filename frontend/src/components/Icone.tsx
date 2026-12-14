@@ -12,7 +12,10 @@ export type NomeIcone =
   | 'voltar'
   | 'editar'
   | 'excluir'
-  | 'vans';
+  | 'vans'
+  | 'embarque'
+  | 'adversarios'
+  | 'competicoes';
 
 const CAMINHOS: Record<NomeIcone, string> = {
   grupos:
@@ -34,6 +37,10 @@ const CAMINHOS: Record<NomeIcone, string> = {
   editar: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5Z',
   excluir: 'M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6',
   vans: 'M3 17h18M4 17V9a2 2 0 0 1 2-2h9l4 4v6M7 17v2M17 17v2M7 12h4M15 10v4',
+  embarque: 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  adversarios: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z',
+  competicoes:
+    'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3',
 };
 
 interface Props extends Omit<SVGProps<SVGSVGElement>, 'name'> {

@@ -152,7 +152,7 @@ export default function JogoParticipantesPage() {
       <div className="formulario">
         <p>
           <strong>
-            {jogo?.competicaoCodigo} — {jogo?.adversario}
+            {jogo?.competicaoCodigo} — {jogo?.adversarioNome}
           </strong>
         </p>
         <p>{convocados.length} convocados</p>

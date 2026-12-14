@@ -79,7 +79,7 @@ export default function ListaPage() {
             <option value="">Selecione…</option>
             {jogos.map((jogo) => (
               <option key={jogo.id} value={jogo.id}>
-                {jogo.competicaoCodigo} — {jogo.adversario}
+                {jogo.competicaoCodigo} — {jogo.adversarioNome}
               </option>
             ))}
           </select>
