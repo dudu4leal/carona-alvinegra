@@ -2,6 +2,7 @@ using CaronaAlvinegra.Application.Dtos;
 using CaronaAlvinegra.Domain.Entities;
 using CaronaAlvinegra.Domain.Enums;
 using CaronaAlvinegra.Domain.Exceptions;
+using CaronaAlvinegra.Domain.Services;
 
 namespace CaronaAlvinegra.Domain.Tests;
 
@@ -408,6 +409,46 @@ public class CopilotoTests
         Assert.Equal("resposta", resultado!.Tipo);
         Assert.Empty(resultado.Acoes);
         Assert.Contains("LISTA OFICIAL", resultado.Texto);
+    }
+
+    [Fact]
+    public async Task InterpretarAsync_ConsultaPrevisaoDemanda_DevolveTextoDeterministico()
+    {
+        var (ia, jogo, grupo) = CriarCenario();
+        var anterior = new Jogo(
+            ia.Base.Competicao,
+            ia.Base.Adversario,
+            jogo.Data.AddDays(-7),
+            new TimeOnly(17, 0),
+            "Praça 14 bis");
+        ia.Base.Jogos.Jogos.Add(anterior);
+        ia.Base.Checkins.Checkins.Add(new CheckinEmbarque(
+            grupo.Participantes.First().Id,
+            anterior.Id,
+            new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc)));
+        ia.Previsor.Resultado = new ResultadoPrevisao(
+            "regressao",
+            new List<ResultadoPrevisaoRota>
+            {
+                new(Rota.Quitandinha, 18, 15, 21),
+                new(Rota.Bingen, 9, 7, 11)
+            });
+        ia.Llm.Resposta = """{"consulta":"previsao_demanda"}""";
+
+        var resultado = await ia.Copiloto.InterpretarAsync(jogo.Id, "quantas vans abrir?");
+
+        Assert.NotNull(resultado);
+        Assert.Equal("resposta", resultado!.Tipo);
+        Assert.Empty(resultado.Acoes);
+        Assert.Equal(string.Empty, resultado.Resumo);
+        Assert.Equal(
+            "Previsão de demanda — BR-26 x Vasco\n" +
+            "Método: regressão linear (2 observações)\n" +
+            "Quitandinha: 18 embarcados (15–21): abrir 1 van + 1 spin.\n" +
+            "Bingen: 9 embarcados (7–11): não fecha van nem spin — decidir.",
+            resultado.Texto);
+        Assert.Contains("previsao_demanda", Assert.Single(ia.Llm.Chamadas).Sistema);
+        Assert.Equal(2, ia.Previsor.UltimasObservacoes!.Count);
     }
 
     [Fact]

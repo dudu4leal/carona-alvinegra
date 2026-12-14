@@ -15,17 +15,20 @@ public class ConvocacaoService
     private readonly IParticipanteRepository _participantes;
     private readonly IPagamentoRepository _pagamentos;
     private readonly IParticipanteJogoRepository _convocacoes;
+    private readonly ICheckinEmbarqueRepository _checkins;
 
     public ConvocacaoService(
         IJogoRepository jogos,
         IParticipanteRepository participantes,
         IPagamentoRepository pagamentos,
-        IParticipanteJogoRepository convocacoes)
+        IParticipanteJogoRepository convocacoes,
+        ICheckinEmbarqueRepository checkins)
     {
         _jogos = jogos;
         _participantes = participantes;
         _pagamentos = pagamentos;
         _convocacoes = convocacoes;
+        _checkins = checkins;
     }
 
     public async Task<List<ConvocadoResponse>?> ListarAsync(Guid jogoId)
@@ -96,6 +99,11 @@ public class ConvocacaoService
 
         if (pagamento is not null)
             _pagamentos.Remove(pagamento);
+
+        var checkin = await _checkins.GetByParticipanteJogoAsync(participanteId, jogoId);
+
+        if (checkin is not null)
+            _checkins.Remove(checkin);
 
         await _convocacoes.SaveChangesAsync();
 

@@ -148,6 +148,29 @@ ambiental, não de implementação. O backend (`346MB`) está dentro do limite e
 (`DELETE /api/participantes/{id}` e `DELETE /api/grupos/{id}`, ambos HTTP 204). O volume `pgdata` foi
 mantido, por isso a stack continua com o schema aplicado e o usuário Jones semeado.
 
+## Registro do smoke integrado — Spec 210 (dia do jogo)
+
+**Data:** 2026-12-14 (horário local de Brasília, UTC-3)
+**Ambiente:** máquina de desenvolvimento (Windows 11 + Docker 29.10.1, containers Linux, image store containerd). Não é um VPS; as URLs usadas são `127.0.0.1` (e `http://192.168.0.192` para a origem insegura da LAN).
+**Escopo:** integração online (Spec 211) + offline (Spec 212) no mesmo build (V10).
+
+| # | Passo | Comando | Saída |
+|---|---|---|---|
+| 1 | Build do backend | `dotnet build backend/CaronaAlvinegra.sln` | exit 0; 0 avisos, 0 erros |
+| 2 | Testes do backend | `dotnet test backend/tests/CaronaAlvinegra.Domain.Tests` | 214 aprovados, 0 falhas (inclui `MarcarEmbarqueAsync_Repetido_MantemHorarioOriginal` e `DesmarcarEmbarqueAsync_SemRegistro_RetornaEmbarcouFalseSemGravar`) |
+| 3 | Tipos e build do frontend | `npx tsc --noEmit` e `npm run build` em `frontend/` | exit 0 e exit 0; `dist/` com `sw.js`, `manifest.webmanifest`, `icone.svg` |
+| 4 | Stack | `docker compose up -d --build` e `docker compose ps` | `db` **healthy**; `backend` e `frontend` **running** |
+| 5 | Online (contrato HTTP da 211) | `POST /api/jogos/{id}/checkins/{pid}/embarcar` ×2 → `/desembarcar` ×2 → `GET /api/jogos/{id}/checkins` | `200` com `horarioCheckin` mantido na repetição; `200` `{ embarcou: false, horarioCheckin: null }`; `GET` `200` |
+| 6 | Offline (fila + estado efetivo da 212) | verificação do módulo `filaCheckins` em Node (script descartável, não commitado) | 13 cenários OK: `lerFila` inválido → `[]`; FIFO; `2xx` remove e confirma; `400` remove e acumula erro; `401/404/5xx/rede` param e mantêm o item; guarda de reentrância |
+| 7 | Reconexão (flush) | mesmo script + `GET /api/jogos/{id}/checkins` | itens confirmados saem da fila e o mapa do servidor reflete o check-in; `Pendente` some |
+| 8 | PWA servida | `curl http://127.0.0.1/`, `/dia-do-jogo`, `/manifest.webmanifest`, `/sw.js`, `/icone.svg`, `/health` | `200`; `application/manifest+json`; `application/javascript`; `image/svg+xml`; `"Healthy"` |
+| 9 | Origem insegura (LAN) | `curl http://192.168.0.192/` e `/dia-do-jogo` | `200` (o app funciona online; o `register('/sw.js')` só roda em `import.meta.env.PROD && 'serviceWorker' in navigator` e tem `.catch(() => undefined)`, então em origem insegura nenhum service worker é registrado e não há exceção não tratada) |
+| 10 | `Alocador` intocado | `git status --short backend/src/CaronaAlvinegra.Domain/Services/` e `git log --name-only -- backend/src/CaronaAlvinegra.Domain/Services/` | saída vazia; últimos commits que tocam a pasta são 120 e 30–90 (nenhum de 211/212) |
+
+**Nota sobre a parte de navegador (itens 5–8 da UI):** a simulação de rede offline no DevTools, o toque em pessoa e o reload offline foram validados na camada de lógica (script descartável do item 6, smoke HTTP do item 5 e assets do item 8), não em navegador — esta máquina não tem navegador automatizado. A confirmação visual (`Pendente` + borda tracejada, contagem ao vivo e reload offline com o service worker) deve ser feita uma vez em celular/desktop em `http://localhost` ou HTTPS.
+
+**Dados de teste:** o check-in criado no item 5 foi removido após a verificação (`DELETE FROM "CheckinsEmbarque"` via `docker compose exec db psql`). O volume `pgdata` e a stack foram mantidos.
+
 ## IA (opcional)
 
 A explicação da alocação (Spec 170) e o copiloto (Spec 180) usam um provedor
@@ -161,3 +184,17 @@ LLM OpenAI-compatible configurado por três variáveis opcionais no `.env`:
 
 Sem essas chaves a stack sobe normalmente; os endpoints de IA respondem
 HTTP 400 `Serviço de IA não configurado.` e o resto do sistema funciona igual.
+
+## Previsão de demanda (Spec 230)
+
+A previsão de demanda (V12) é calculada por um serviço Python interno (`predictor/`, FastAPI +
+scikit-learn, ADR-007), chamado pelo backend em `http://predictor:8000` (`Previsao__BaseUrl`).
+O `predictor` **não publica porta** no host — só a rede interna do Compose o enxerga — e tem
+healthcheck próprio (`python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"`);
+o `backend` só inicia depois que ele fica `healthy` (`depends_on: service_healthy`).
+
+- Consumo adicional de memória: ~250–350 MB (rever o dimensionamento do VPS de 2 GB se necessário).
+- Sem `Previsao__BaseUrl` ou com o `predictor` fora do ar, `GET /api/jogos/{id}/previsao-demanda`
+  (e a consulta `previsao_demanda` do Biriba) respondem HTTP 400 `Serviço de previsão não configurado.`
+  ou `Não foi possível obter a previsão de demanda. Tente novamente.`; o resto do sistema funciona igual.
+- Testes do modelo: `docker compose run --rm --no-deps predictor pytest -q`.

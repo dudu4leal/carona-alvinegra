@@ -1,23 +1,26 @@
 namespace CaronaAlvinegra.Application.Dtos;
 
 public record JogoCreateRequest(
-    string CompeticaoCodigo,
-    string Adversario,
+    Guid CompeticaoId,
+    Guid AdversarioId,
     DateTime Data,
     TimeOnly HorarioSaida,
     string PontoEmbarque);
 
 public record JogoUpdateRequest(
-    string CompeticaoCodigo,
-    string Adversario,
+    Guid CompeticaoId,
+    Guid AdversarioId,
     DateTime Data,
     TimeOnly HorarioSaida,
     string PontoEmbarque);
 
 public record JogoResponse(
     Guid Id,
+    Guid CompeticaoId,
+    string CompeticaoNome,
     string CompeticaoCodigo,
-    string Adversario,
+    Guid AdversarioId,
+    string AdversarioNome,
     DateTime Data,
     TimeOnly HorarioSaida,
     string PontoEmbarque);

@@ -41,6 +41,12 @@ public class PagamentoServiceTests
 
         public Task<List<Jogo>> GetAllAsync() => Task.FromResult(Jogos.ToList());
 
+        public Task<bool> ExistsByAdversarioAsync(Guid adversarioId) =>
+            Task.FromResult(Jogos.Any(j => j.AdversarioId == adversarioId));
+
+        public Task<bool> ExistsByCompeticaoAsync(Guid competicaoId) =>
+            Task.FromResult(Jogos.Any(j => j.CompeticaoId == competicaoId));
+
         public Task AddAsync(Jogo jogo)
         {
             Jogos.Add(jogo);
@@ -128,7 +134,12 @@ public class PagamentoServiceTests
 
     private static Jogo CriarJogo(FakeJogoRepository jogos, DateTime momento)
     {
-        var jogo = new Jogo("BR-26", "Vasco", momento.Date, TimeOnly.FromDateTime(momento), "Praça 14 bis");
+        var jogo = new Jogo(
+            new Competicao("Brasileirão 2026", "BR-26"),
+            new Adversario("Vasco"),
+            momento.Date,
+            TimeOnly.FromDateTime(momento),
+            "Praça 14 bis");
         jogos.Jogos.Add(jogo);
         return jogo;
     }

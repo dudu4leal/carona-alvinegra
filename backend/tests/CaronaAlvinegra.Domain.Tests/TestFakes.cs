@@ -72,6 +72,12 @@ internal sealed class FakeJogoRepository : IJogoRepository
 
     public Task<List<Jogo>> GetAllAsync() => Task.FromResult(Jogos.ToList());
 
+    public Task<bool> ExistsByAdversarioAsync(Guid adversarioId) =>
+        Task.FromResult(Jogos.Any(j => j.AdversarioId == adversarioId));
+
+    public Task<bool> ExistsByCompeticaoAsync(Guid competicaoId) =>
+        Task.FromResult(Jogos.Any(j => j.CompeticaoId == competicaoId));
+
     public Task AddAsync(Jogo jogo)
     {
         Jogos.Add(jogo);
@@ -81,6 +87,64 @@ internal sealed class FakeJogoRepository : IJogoRepository
     public void Update(Jogo jogo) { }
 
     public void Remove(Jogo jogo) => Jogos.Remove(jogo);
+
+    public Task SaveChangesAsync() => Task.CompletedTask;
+}
+
+internal sealed class FakeAdversarioRepository : IAdversarioRepository
+{
+    public List<Adversario> Adversarios { get; } = new();
+
+    public Task<Adversario?> GetByIdAsync(Guid id) =>
+        Task.FromResult(Adversarios.FirstOrDefault(a => a.Id == id));
+
+    public Task<List<Adversario>> GetAllAsync() =>
+        Task.FromResult(Adversarios.OrderBy(a => a.Nome).ToList());
+
+    public Task<bool> ExistsByNomeAsync(string nome, Guid? ignorarId = null) =>
+        Task.FromResult(Adversarios.Any(a =>
+            a.Nome.ToLower() == nome.ToLower() && (ignorarId == null || a.Id != ignorarId)));
+
+    public Task AddAsync(Adversario adversario)
+    {
+        Adversarios.Add(adversario);
+        return Task.CompletedTask;
+    }
+
+    public void Update(Adversario adversario) { }
+
+    public void Remove(Adversario adversario) => Adversarios.Remove(adversario);
+
+    public Task SaveChangesAsync() => Task.CompletedTask;
+}
+
+internal sealed class FakeCompeticaoRepository : ICompeticaoRepository
+{
+    public List<Competicao> Competicoes { get; } = new();
+
+    public Task<Competicao?> GetByIdAsync(Guid id) =>
+        Task.FromResult(Competicoes.FirstOrDefault(c => c.Id == id));
+
+    public Task<List<Competicao>> GetAllAsync() =>
+        Task.FromResult(Competicoes.OrderBy(c => c.Nome).ToList());
+
+    public Task<bool> ExistsByNomeAsync(string nome, Guid? ignorarId = null) =>
+        Task.FromResult(Competicoes.Any(c =>
+            c.Nome.ToLower() == nome.ToLower() && (ignorarId == null || c.Id != ignorarId)));
+
+    public Task<bool> ExistsByCodigoAsync(string codigo, Guid? ignorarId = null) =>
+        Task.FromResult(Competicoes.Any(c =>
+            c.Codigo.ToLower() == codigo.ToLower() && (ignorarId == null || c.Id != ignorarId)));
+
+    public Task AddAsync(Competicao competicao)
+    {
+        Competicoes.Add(competicao);
+        return Task.CompletedTask;
+    }
+
+    public void Update(Competicao competicao) { }
+
+    public void Remove(Competicao competicao) => Competicoes.Remove(competicao);
 
     public Task SaveChangesAsync() => Task.CompletedTask;
 }
@@ -105,6 +169,32 @@ internal sealed class FakePagamentoRepository : IPagamentoRepository
     public void Update(Pagamento pagamento) { }
 
     public void Remove(Pagamento pagamento) => Pagamentos.Remove(pagamento);
+
+    public Task SaveChangesAsync() => Task.CompletedTask;
+}
+
+internal sealed class FakeCheckinEmbarqueRepository : ICheckinEmbarqueRepository
+{
+    public List<CheckinEmbarque> Checkins { get; } = new();
+
+    public Task<CheckinEmbarque?> GetByParticipanteJogoAsync(Guid participanteId, Guid jogoId) =>
+        Task.FromResult(Checkins.FirstOrDefault(c =>
+            c.ParticipanteId == participanteId && c.JogoId == jogoId));
+
+    public Task<List<CheckinEmbarque>> GetByJogoAsync(Guid jogoId) =>
+        Task.FromResult(Checkins.Where(c => c.JogoId == jogoId).ToList());
+
+    public Task<List<CheckinEmbarque>> GetAllAsync() => Task.FromResult(Checkins.ToList());
+
+    public Task AddAsync(CheckinEmbarque checkin)
+    {
+        Checkins.Add(checkin);
+        return Task.CompletedTask;
+    }
+
+    public void Update(CheckinEmbarque checkin) { }
+
+    public void Remove(CheckinEmbarque checkin) => Checkins.Remove(checkin);
 
     public Task SaveChangesAsync() => Task.CompletedTask;
 }
@@ -181,6 +271,9 @@ internal sealed class CenarioAlocacao
     public FakeAlocacaoRepository Alocacoes { get; } = new();
     public FakeListaEsperaRepository ListasEspera { get; } = new();
     public FakeParticipanteJogoRepository Convocacoes { get; } = new();
+    public FakeCheckinEmbarqueRepository Checkins { get; } = new();
+    public Competicao Competicao { get; } = new("Brasileirão 2026", "BR-26");
+    public Adversario Adversario { get; } = new("Vasco");
     public AlocacaoService Service { get; }
 
     public CenarioAlocacao()
@@ -199,8 +292,8 @@ internal sealed class CenarioAlocacao
     public Jogo CriarJogo()
     {
         var jogo = new Jogo(
-            "BR-26",
-            "Vasco",
+            Competicao,
+            Adversario,
             DateTime.Now.AddDays(7).Date,
             new TimeOnly(17, 0),
             "Praça 14 bis");
@@ -302,13 +395,39 @@ internal sealed class FakeLlmProvider : ILlmProvider
     }
 }
 
+internal sealed class FakePrevisorDemanda : IPrevisorDemanda
+{
+    public ResultadoPrevisao Resultado { get; set; } = new(
+        "sem-historico",
+        new List<ResultadoPrevisaoRota>
+        {
+            new(Rota.Quitandinha, null, null, null),
+            new(Rota.Bingen, null, null, null)
+        });
+
+    public List<ObservacaoDemanda>? UltimasObservacoes { get; private set; }
+    public DadosJogoAlvo? UltimoAlvo { get; private set; }
+
+    public Task<ResultadoPrevisao> PreverAsync(
+        IReadOnlyList<ObservacaoDemanda> observacoes,
+        DadosJogoAlvo alvo,
+        CancellationToken cancellationToken = default)
+    {
+        UltimasObservacoes = observacoes.ToList();
+        UltimoAlvo = alvo;
+        return Task.FromResult(Resultado);
+    }
+}
+
 internal sealed class CenarioIa
 {
     public CenarioAlocacao Base { get; } = new();
     public FakeLlmProvider Llm { get; } = new();
     public Pseudonimizador Pseudonimizador { get; } = new();
+    public FakePrevisorDemanda Previsor { get; } = new();
     public ExplicacaoAlocacaoService Explicacao { get; }
     public ListaOficialService Lista { get; }
+    public PrevisaoDemandaService Previsao { get; }
     public CopilotoService Copiloto { get; }
 
     public CenarioIa()
@@ -323,6 +442,12 @@ internal sealed class CenarioIa
 
         Lista = new ListaOficialService(Base.Jogos, Base.Alocacoes, Base.Participantes);
 
+        Previsao = new PrevisaoDemandaService(
+            Base.Jogos,
+            Base.Checkins,
+            Base.Participantes,
+            Previsor);
+
         Copiloto = new CopilotoService(
             Base.Jogos,
             Base.Service,
@@ -332,6 +457,7 @@ internal sealed class CenarioIa
             Base.Pagamentos,
             Lista,
             Llm,
-            Pseudonimizador);
+            Pseudonimizador,
+            Previsao);
     }
 }

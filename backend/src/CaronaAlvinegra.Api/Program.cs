@@ -63,6 +63,10 @@ builder.Services.AddScoped<IParticipanteRepository, ParticipanteRepository>();
 builder.Services.AddScoped<GrupoService>();
 builder.Services.AddScoped<ParticipanteService>();
 builder.Services.AddScoped<IJogoRepository, JogoRepository>();
+builder.Services.AddScoped<IAdversarioRepository, AdversarioRepository>();
+builder.Services.AddScoped<AdversarioService>();
+builder.Services.AddScoped<ICompeticaoRepository, CompeticaoRepository>();
+builder.Services.AddScoped<CompeticaoService>();
 builder.Services.AddScoped<JogoService>();
 builder.Services.AddScoped<IPagamentoRepository, PagamentoRepository>();
 builder.Services.AddScoped<IParticipanteJogoRepository, ParticipanteJogoRepository>();
@@ -78,6 +82,11 @@ builder.Services.AddHttpClient<ILlmProvider, OpenAiCompativelLlmProvider>();
 builder.Services.AddScoped<Pseudonimizador>();
 builder.Services.AddScoped<ExplicacaoAlocacaoService>();
 builder.Services.AddScoped<CopilotoService>();
+builder.Services.AddScoped<ICheckinEmbarqueRepository, CheckinEmbarqueRepository>();
+builder.Services.AddScoped<CheckinService>();
+builder.Services.Configure<PrevisaoOptions>(builder.Configuration.GetSection("Previsao"));
+builder.Services.AddHttpClient<IPrevisorDemanda, PrevisorDemandaPythonClient>();
+builder.Services.AddScoped<PrevisaoDemandaService>();
 
 var app = builder.Build();
 

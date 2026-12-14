@@ -71,6 +71,10 @@ public class AlocacaoResponsavelTests
 
         public Task<List<Jogo>> GetAllAsync() => Task.FromResult(new List<Jogo>());
 
+        public Task<bool> ExistsByAdversarioAsync(Guid adversarioId) => Task.FromResult(false);
+
+        public Task<bool> ExistsByCompeticaoAsync(Guid competicaoId) => Task.FromResult(false);
+
         public Task AddAsync(Jogo jogo) => Task.CompletedTask;
 
         public void Update(Jogo jogo) { }

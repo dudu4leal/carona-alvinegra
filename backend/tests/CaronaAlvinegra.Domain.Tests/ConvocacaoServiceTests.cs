@@ -12,26 +12,29 @@ public class ConvocacaoServiceTests
         FakeJogoRepository Jogos,
         FakeParticipanteRepository Participantes,
         FakePagamentoRepository Pagamentos,
-        FakeParticipanteJogoRepository Convocacoes) CriarServico()
+        FakeParticipanteJogoRepository Convocacoes,
+        FakeCheckinEmbarqueRepository Checkins) CriarServico()
     {
         var jogos = new FakeJogoRepository();
         var participantes = new FakeParticipanteRepository();
         var pagamentos = new FakePagamentoRepository();
         var convocacoes = new FakeParticipanteJogoRepository();
+        var checkins = new FakeCheckinEmbarqueRepository();
 
         return (
-            new ConvocacaoService(jogos, participantes, pagamentos, convocacoes),
+            new ConvocacaoService(jogos, participantes, pagamentos, convocacoes, checkins),
             jogos,
             participantes,
             pagamentos,
-            convocacoes);
+            convocacoes,
+            checkins);
     }
 
     private static Jogo CriarJogo(FakeJogoRepository jogos)
     {
         var jogo = new Jogo(
-            "BR-26",
-            "Vasco",
+            new Competicao("Brasileirão 2026", "BR-26"),
+            new Adversario("Vasco"),
             new DateTime(2026, 10, 7),
             new TimeOnly(17, 0),
             "Praça 14 bis");
@@ -52,7 +55,7 @@ public class ConvocacaoServiceTests
     [Fact]
     public async Task ListarAsync_JogoInexistente_RetornaNull()
     {
-        var (service, _, _, _, _) = CriarServico();
+        var (service, _, _, _, _, _) = CriarServico();
 
         Assert.Null(await service.ListarAsync(Guid.NewGuid()));
     }
@@ -60,7 +63,7 @@ public class ConvocacaoServiceTests
     [Fact]
     public async Task AdicionarAsync_ConvocaParticipantes_RetornaComStatusDePagamento()
     {
-        var (service, jogos, participantes, pagamentos, _) = CriarServico();
+        var (service, jogos, participantes, pagamentos, _, _) = CriarServico();
         var jogo = CriarJogo(jogos);
         var pago = CriarParticipante(participantes, "Ana");
         var naoPago = CriarParticipante(participantes, "Bruno");
@@ -81,7 +84,7 @@ public class ConvocacaoServiceTests
     [Fact]
     public async Task AdicionarAsync_Idempotente_NaoDuplica()
     {
-        var (service, jogos, participantes, _, convocacoes) = CriarServico();
+        var (service, jogos, participantes, _, convocacoes, _) = CriarServico();
         var jogo = CriarJogo(jogos);
         var participante = CriarParticipante(participantes);
 
@@ -94,7 +97,7 @@ public class ConvocacaoServiceTests
     [Fact]
     public async Task AdicionarAsync_ListaVazia_LancaDomainException()
     {
-        var (service, jogos, _, _, _) = CriarServico();
+        var (service, jogos, _, _, _, _) = CriarServico();
         var jogo = CriarJogo(jogos);
 
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
@@ -106,7 +109,7 @@ public class ConvocacaoServiceTests
     [Fact]
     public async Task AdicionarAsync_ParticipanteInexistente_LancaDomainException()
     {
-        var (service, jogos, _, _, _) = CriarServico();
+        var (service, jogos, _, _, _, _) = CriarServico();
         var jogo = CriarJogo(jogos);
 
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
@@ -118,7 +121,7 @@ public class ConvocacaoServiceTests
     [Fact]
     public async Task RemoverAsync_NaoConvocado_RetornaFalse()
     {
-        var (service, jogos, participantes, _, _) = CriarServico();
+        var (service, jogos, participantes, _, _, _) = CriarServico();
         var jogo = CriarJogo(jogos);
         var participante = CriarParticipante(participantes);
 
@@ -128,7 +131,7 @@ public class ConvocacaoServiceTests
     [Fact]
     public async Task RemoverAsync_NaoPago_RemoveConvocacaoEPagamento()
     {
-        var (service, jogos, participantes, pagamentos, convocacoes) = CriarServico();
+        var (service, jogos, participantes, pagamentos, convocacoes, _) = CriarServico();
         var jogo = CriarJogo(jogos);
         var participante = CriarParticipante(participantes);
         await service.AdicionarAsync(jogo.Id, new List<Guid> { participante.Id });
@@ -144,7 +147,7 @@ public class ConvocacaoServiceTests
     [Fact]
     public async Task RemoverAsync_Pago_LancaDomainException()
     {
-        var (service, jogos, participantes, pagamentos, convocacoes) = CriarServico();
+        var (service, jogos, participantes, pagamentos, convocacoes, _) = CriarServico();
         var jogo = CriarJogo(jogos);
         var participante = CriarParticipante(participantes);
         await service.AdicionarAsync(jogo.Id, new List<Guid> { participante.Id });
@@ -164,7 +167,7 @@ public class ConvocacaoServiceTests
     [Fact]
     public async Task ListarAsync_OrdenaPorNome()
     {
-        var (service, jogos, participantes, _, _) = CriarServico();
+        var (service, jogos, participantes, _, _, _) = CriarServico();
         var jogo = CriarJogo(jogos);
         var zeca = CriarParticipante(participantes, "Zeca");
         var ana = CriarParticipante(participantes, "Ana");
@@ -173,5 +176,36 @@ public class ConvocacaoServiceTests
         var resultado = await service.ListarAsync(jogo.Id);
 
         Assert.Equal(new[] { "Ana", "Zeca" }, resultado!.Select(c => c.Nome));
+    }
+
+    [Fact]
+    public async Task RemoverAsync_RemoveCheckinDoParticipante()
+    {
+        var (service, jogos, participantes, _, _, checkins) = CriarServico();
+        var jogo = CriarJogo(jogos);
+        var participante = CriarParticipante(participantes);
+        await service.AdicionarAsync(jogo.Id, new List<Guid> { participante.Id });
+        checkins.Checkins.Add(new CheckinEmbarque(participante.Id, jogo.Id, DateTime.UtcNow));
+
+        var resultado = await service.RemoverAsync(jogo.Id, participante.Id);
+
+        Assert.True(resultado);
+        Assert.Empty(checkins.Checkins);
+    }
+
+    [Fact]
+    public async Task RemoverAsync_SemCheckin_ContinuaRemovendo()
+    {
+        var (service, jogos, participantes, pagamentos, convocacoes, _) = CriarServico();
+        var jogo = CriarJogo(jogos);
+        var participante = CriarParticipante(participantes);
+        await service.AdicionarAsync(jogo.Id, new List<Guid> { participante.Id });
+        pagamentos.Pagamentos.Add(new Pagamento(participante.Id, jogo.Id));
+
+        var resultado = await service.RemoverAsync(jogo.Id, participante.Id);
+
+        Assert.True(resultado);
+        Assert.Empty(convocacoes.Itens);
+        Assert.Empty(pagamentos.Pagamentos);
     }
 }

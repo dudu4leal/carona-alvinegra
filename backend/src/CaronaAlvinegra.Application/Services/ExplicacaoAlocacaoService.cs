@@ -120,8 +120,8 @@ public sealed class ExplicacaoAlocacaoService
         {
             jogo = new
             {
-                competicao = jogo.CompeticaoCodigo,
-                adversario = jogo.Adversario,
+                competicao = jogo.Competicao.Codigo,
+                adversario = jogo.Adversario.Nome,
                 data = jogo.Data.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 horarioSaida = jogo.HorarioSaida.ToString("HH:mm", CultureInfo.InvariantCulture),
                 pontoEmbarque = jogo.PontoEmbarque

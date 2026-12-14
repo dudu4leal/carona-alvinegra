@@ -15,10 +15,23 @@ public class JogoRepository : IJogoRepository
     }
 
     public Task<Jogo?> GetByIdAsync(Guid id) =>
-        _context.Jogos.FirstOrDefaultAsync(j => j.Id == id);
+        _context.Jogos
+            .Include(j => j.Competicao)
+            .Include(j => j.Adversario)
+            .FirstOrDefaultAsync(j => j.Id == id);
 
     public Task<List<Jogo>> GetAllAsync() =>
-        _context.Jogos.OrderBy(j => j.Data).ToListAsync();
+        _context.Jogos
+            .Include(j => j.Competicao)
+            .Include(j => j.Adversario)
+            .OrderBy(j => j.Data)
+            .ToListAsync();
+
+    public Task<bool> ExistsByAdversarioAsync(Guid adversarioId) =>
+        _context.Jogos.AnyAsync(j => j.AdversarioId == adversarioId);
+
+    public Task<bool> ExistsByCompeticaoAsync(Guid competicaoId) =>
+        _context.Jogos.AnyAsync(j => j.CompeticaoId == competicaoId);
 
     public async Task AddAsync(Jogo jogo)
     {

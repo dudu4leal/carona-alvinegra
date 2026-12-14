@@ -17,6 +17,9 @@ public class ApplicationDbContext : IdentityDbContext<IdentityUser>
     public DbSet<Pagamento> Pagamentos => Set<Pagamento>();
     public DbSet<ListaEspera> ListasEspera => Set<ListaEspera>();
     public DbSet<Alocacao> Alocacoes => Set<Alocacao>();
+    public DbSet<CheckinEmbarque> CheckinsEmbarque => Set<CheckinEmbarque>();
+    public DbSet<Adversario> Adversarios => Set<Adversario>();
+    public DbSet<Competicao> Competicoes => Set<Competicao>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

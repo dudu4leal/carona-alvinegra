@@ -32,11 +32,26 @@ services:
       Llm__ApiKey: ${LLM_API_KEY:-}
       Llm__BaseUrl: ${LLM_BASE_URL:-}
       Llm__Model: ${LLM_MODEL:-}
+      Previsao__BaseUrl: http://predictor:8000
     depends_on:
       db:
         condition: service_healthy
+      predictor:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8080:8080"
+
+  predictor:
+    build:
+      context: .
+      dockerfile: predictor/Dockerfile
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   frontend:
     build:

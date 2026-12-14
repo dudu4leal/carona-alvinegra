@@ -10,10 +10,18 @@ public class JogoConfiguration : IEntityTypeConfiguration<Jogo>
     {
         builder.ToTable("Jogos");
         builder.HasKey(j => j.Id);
-        builder.Property(j => j.CompeticaoCodigo).HasMaxLength(20).IsRequired();
-        builder.Property(j => j.Adversario).HasMaxLength(100).IsRequired();
         builder.Property(j => j.Data).IsRequired();
         builder.Property(j => j.HorarioSaida).IsRequired();
         builder.Property(j => j.PontoEmbarque).HasMaxLength(200).IsRequired();
+
+        builder.HasOne(j => j.Competicao)
+            .WithMany()
+            .HasForeignKey(j => j.CompeticaoId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(j => j.Adversario)
+            .WithMany()
+            .HasForeignKey(j => j.AdversarioId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

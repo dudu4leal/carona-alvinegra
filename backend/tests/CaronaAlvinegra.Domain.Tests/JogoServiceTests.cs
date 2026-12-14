@@ -18,6 +18,12 @@ public class JogoServiceTests
         public Task<List<Jogo>> GetAllAsync() =>
             Task.FromResult(Jogos.OrderBy(j => j.Data).ToList());
 
+        public Task<bool> ExistsByAdversarioAsync(Guid adversarioId) =>
+            Task.FromResult(Jogos.Any(j => j.AdversarioId == adversarioId));
+
+        public Task<bool> ExistsByCompeticaoAsync(Guid competicaoId) =>
+            Task.FromResult(Jogos.Any(j => j.CompeticaoId == competicaoId));
+
         public Task AddAsync(Jogo jogo)
         {
             Jogos.Add(jogo);
@@ -31,38 +37,83 @@ public class JogoServiceTests
         public Task SaveChangesAsync() => Task.CompletedTask;
     }
 
-    private static JogoCreateRequest CriarRequest() =>
-        new("BR-26", "Vasco", new DateTime(2026, 10, 7), new TimeOnly(17, 0), "Praça 14 bis");
+    private sealed class Cenario
+    {
+        public FakeJogoRepository Jogos { get; } = new();
+        public FakeCompeticaoRepository Competicoes { get; } = new();
+        public FakeAdversarioRepository Adversarios { get; } = new();
+        public Competicao Competicao { get; } = new("Brasileirão 2026", "BR-26");
+        public Adversario Vasco { get; } = new("Vasco");
+        public Adversario Flamengo { get; } = new("Flamengo");
+        public JogoService Service { get; }
+
+        public Cenario()
+        {
+            Competicoes.Competicoes.Add(Competicao);
+            Adversarios.Adversarios.Add(Vasco);
+            Adversarios.Adversarios.Add(Flamengo);
+            Service = new JogoService(Jogos, Competicoes, Adversarios);
+        }
+
+        public JogoCreateRequest CriarRequest() =>
+            new(
+                Competicao.Id,
+                Vasco.Id,
+                new DateTime(2026, 10, 7),
+                new TimeOnly(17, 0),
+                "Praça 14 bis");
+
+        public JogoUpdateRequest AtualizarRequest() =>
+            new(
+                Competicao.Id,
+                Flamengo.Id,
+                new DateTime(2026, 10, 8),
+                new TimeOnly(18, 0),
+                "Praça da Liberdade");
+    }
 
     [Fact]
-    public async Task CriarAsync_AdversarioVazio_LancaDomainException()
+    public async Task CriarAsync_CompeticaoInexistente_LancaDomainException()
     {
-        var service = new JogoService(new FakeJogoRepository());
-        var request = CriarRequest() with { Adversario = "   " };
+        var cenario = new Cenario();
+        var request = cenario.CriarRequest() with { CompeticaoId = Guid.NewGuid() };
 
-        await Assert.ThrowsAsync<DomainException>(() => service.CriarAsync(request));
+        var ex = await Assert.ThrowsAsync<DomainException>(() => cenario.Service.CriarAsync(request));
+
+        Assert.Contains("Competição não encontrada.", ex.Message);
+    }
+
+    [Fact]
+    public async Task CriarAsync_AdversarioInexistente_LancaDomainException()
+    {
+        var cenario = new Cenario();
+        var request = cenario.CriarRequest() with { AdversarioId = Guid.NewGuid() };
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() => cenario.Service.CriarAsync(request));
+
+        Assert.Contains("Adversário não encontrado.", ex.Message);
     }
 
     [Fact]
     public async Task CriarAsync_PersisteJogo()
     {
-        var repositorio = new FakeJogoRepository();
-        var service = new JogoService(repositorio);
+        var cenario = new Cenario();
 
-        var response = await service.CriarAsync(CriarRequest());
+        var response = await cenario.Service.CriarAsync(cenario.CriarRequest());
 
-        Assert.Single(repositorio.Jogos);
+        Assert.Single(cenario.Jogos.Jogos);
         Assert.Equal("BR-26", response.CompeticaoCodigo);
-        Assert.Equal("Vasco", response.Adversario);
+        Assert.Equal("Brasileirão 2026", response.CompeticaoNome);
+        Assert.Equal("Vasco", response.AdversarioNome);
     }
 
     [Fact]
     public async Task ObterAsync_RetornaJogoCriado()
     {
-        var service = new JogoService(new FakeJogoRepository());
-        var criado = await service.CriarAsync(CriarRequest());
+        var cenario = new Cenario();
+        var criado = await cenario.Service.CriarAsync(cenario.CriarRequest());
 
-        var obtido = await service.ObterAsync(criado.Id);
+        var obtido = await cenario.Service.ObterAsync(criado.Id);
 
         Assert.NotNull(obtido);
         Assert.Equal(criado.Id, obtido!.Id);
@@ -72,61 +123,54 @@ public class JogoServiceTests
     [Fact]
     public async Task AtualizarAsync_AlteraDadosDoJogo()
     {
-        var service = new JogoService(new FakeJogoRepository());
-        var criado = await service.CriarAsync(CriarRequest());
+        var cenario = new Cenario();
+        var criado = await cenario.Service.CriarAsync(cenario.CriarRequest());
 
-        var atualizado = await service.AtualizarAsync(
-            criado.Id,
-            new JogoUpdateRequest("BR-26", "Flamengo", new DateTime(2026, 10, 8), new TimeOnly(18, 0), "Praça da Liberdade"));
+        var atualizado = await cenario.Service.AtualizarAsync(criado.Id, cenario.AtualizarRequest());
 
         Assert.NotNull(atualizado);
-        Assert.Equal("Flamengo", atualizado!.Adversario);
+        Assert.Equal("Flamengo", atualizado!.AdversarioNome);
         Assert.Equal(new DateTime(2026, 10, 8), atualizado.Data);
     }
 
     [Fact]
     public async Task ExcluirAsync_RemoveJogo()
     {
-        var repositorio = new FakeJogoRepository();
-        var service = new JogoService(repositorio);
-        var criado = await service.CriarAsync(CriarRequest());
+        var cenario = new Cenario();
+        var criado = await cenario.Service.CriarAsync(cenario.CriarRequest());
 
-        var excluido = await service.ExcluirAsync(criado.Id);
+        var excluido = await cenario.Service.ExcluirAsync(criado.Id);
 
         Assert.True(excluido);
-        Assert.Empty(repositorio.Jogos);
+        Assert.Empty(cenario.Jogos.Jogos);
     }
 
     [Fact]
     public async Task CriarAsync_DataSemFuso_NormalizaParaUtc()
     {
-        var repositorio = new FakeJogoRepository();
-        var service = new JogoService(repositorio);
+        var cenario = new Cenario();
 
-        await service.CriarAsync(CriarRequest());
+        await cenario.Service.CriarAsync(cenario.CriarRequest());
 
-        Assert.Equal(DateTimeKind.Utc, repositorio.Jogos.Single().Data.Kind);
+        Assert.Equal(DateTimeKind.Utc, cenario.Jogos.Jogos.Single().Data.Kind);
     }
 
     [Fact]
     public async Task AtualizarAsync_DataSemFuso_NormalizaParaUtc()
     {
-        var repositorio = new FakeJogoRepository();
-        var service = new JogoService(repositorio);
-        var criado = await service.CriarAsync(CriarRequest());
+        var cenario = new Cenario();
+        var criado = await cenario.Service.CriarAsync(cenario.CriarRequest());
 
-        await service.AtualizarAsync(
-            criado.Id,
-            new JogoUpdateRequest("BR-26", "Flamengo", new DateTime(2026, 10, 8), new TimeOnly(18, 0), "Praça da Liberdade"));
+        await cenario.Service.AtualizarAsync(criado.Id, cenario.AtualizarRequest());
 
-        Assert.Equal(DateTimeKind.Utc, repositorio.Jogos.Single().Data.Kind);
+        Assert.Equal(DateTimeKind.Utc, cenario.Jogos.Jogos.Single().Data.Kind);
     }
 
     [Fact]
     public async Task ObterAsync_Inexistente_RetornaNull()
     {
-        var service = new JogoService(new FakeJogoRepository());
+        var cenario = new Cenario();
 
-        Assert.Null(await service.ObterAsync(Guid.NewGuid()));
+        Assert.Null(await cenario.Service.ObterAsync(Guid.NewGuid()));
     }
 }

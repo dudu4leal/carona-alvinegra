@@ -29,3 +29,9 @@ NOTICE
 
 # --- Deploy (Spec 100) ---
 .env
+
+# --- Predictor Python (Spec 230) ---
+# Caches gerados ao rodar `pytest` localmente em predictor/ (NFR-001 do Spec 230).
+__pycache__/
+*.pyc
+.pytest_cache/

@@ -5,45 +5,47 @@ namespace CaronaAlvinegra.Domain.Entities;
 public class Jogo
 {
     public Guid Id { get; private set; }
-    public string CompeticaoCodigo { get; private set; }
-    public string Adversario { get; private set; }
+    public Guid CompeticaoId { get; private set; }
+    public Guid AdversarioId { get; private set; }
+    public Competicao Competicao { get; private set; } = null!;
+    public Adversario Adversario { get; private set; } = null!;
     public DateTime Data { get; private set; }
     public TimeOnly HorarioSaida { get; private set; }
-    public string PontoEmbarque { get; private set; }
+    public string PontoEmbarque { get; private set; } = string.Empty;
 
-    public Jogo(string competicaoCodigo, string adversario, DateTime data, TimeOnly horarioSaida, string pontoEmbarque)
+    private Jogo() { }
+
+    public Jogo(
+        Competicao competicao,
+        Adversario adversario,
+        DateTime data,
+        TimeOnly horarioSaida,
+        string pontoEmbarque)
     {
         Id = Guid.NewGuid();
-        CompeticaoCodigo = ValidarCompeticaoCodigo(competicaoCodigo);
-        Adversario = ValidarAdversario(adversario);
+        Competicao = competicao;
+        Adversario = adversario;
+        CompeticaoId = competicao.Id;
+        AdversarioId = adversario.Id;
         Data = data;
         HorarioSaida = horarioSaida;
         PontoEmbarque = ValidarPontoEmbarque(pontoEmbarque);
     }
 
-    public void Atualizar(string competicaoCodigo, string adversario, DateTime data, TimeOnly horarioSaida, string pontoEmbarque)
+    public void Atualizar(
+        Competicao competicao,
+        Adversario adversario,
+        DateTime data,
+        TimeOnly horarioSaida,
+        string pontoEmbarque)
     {
-        CompeticaoCodigo = ValidarCompeticaoCodigo(competicaoCodigo);
-        Adversario = ValidarAdversario(adversario);
+        Competicao = competicao;
+        Adversario = adversario;
+        CompeticaoId = competicao.Id;
+        AdversarioId = adversario.Id;
         Data = data;
         HorarioSaida = horarioSaida;
         PontoEmbarque = ValidarPontoEmbarque(pontoEmbarque);
-    }
-
-    private static string ValidarCompeticaoCodigo(string competicaoCodigo)
-    {
-        if (string.IsNullOrWhiteSpace(competicaoCodigo))
-            throw new DomainException("Código da competição é obrigatório.");
-
-        return competicaoCodigo.Trim();
-    }
-
-    private static string ValidarAdversario(string adversario)
-    {
-        if (string.IsNullOrWhiteSpace(adversario))
-            throw new DomainException("Adversário é obrigatório.");
-
-        return adversario.Trim();
     }
 
     private static string ValidarPontoEmbarque(string pontoEmbarque)

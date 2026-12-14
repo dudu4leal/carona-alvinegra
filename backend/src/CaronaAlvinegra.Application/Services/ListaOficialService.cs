@@ -93,11 +93,11 @@ public class ListaOficialService
 
         return
             "LISTA OFICIAL\n" +
-            $"{jogo.CompeticaoCodigo}\n" +
+            $"{jogo.Competicao.Codigo}\n" +
             $"Data: {data}, {diaDaSemana}\n" +
             $"Saída, {horario}\n" +
             $"Embarque: {jogo.PontoEmbarque} {EmojiAviao}\n" +
-            $"Botafogo x {jogo.Adversario}";
+            $"Botafogo x {jogo.Adversario.Nome}";
     }
 
     private static string? MontarBlocoVan(

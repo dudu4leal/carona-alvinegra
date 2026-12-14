@@ -29,7 +29,9 @@ public sealed class CopilotoService
         {"resposta":"<resposta curta em pt-BR>"}
         2. Se o comando pedir a lista oficial do jogo, responda:
         {"consulta":"lista_oficial"}
-        3. Se o comando pedir uma AÇÃO, proponha (não execute):
+        3. Se o comando pedir previsão de demanda (quantas pessoas vão no jogo ou quantas vans abrir), responda:
+        {"consulta":"previsao_demanda"}
+        4. Se o comando pedir uma AÇÃO, proponha (não execute):
         {"resumo":"<frase curta em pt-BR>","acoes":[ ... ]}
 
         Ações permitidas (campo "tipo"):
@@ -56,6 +58,7 @@ public sealed class CopilotoService
         - No "resumo", use os rótulos (P1, G1) ao citar pessoas e grupos; eles serão substituídos pelos nomes reais.
         - O histórico é apenas contexto: interprete somente o comando atual do Jones.
         - Não execute nada; apenas proponha as ações ou responda.
+        - Para previsão de demanda, responda somente {"consulta":"previsao_demanda"}; nunca calcule nem estime números.
         """;
 
     private static readonly JsonSerializerOptions JsonOpcoes = new()
@@ -74,6 +77,7 @@ public sealed class CopilotoService
     private readonly ListaOficialService _listaOficial;
     private readonly ILlmProvider _llm;
     private readonly Pseudonimizador _pseudonimizador;
+    private readonly PrevisaoDemandaService _previsaoDemanda;
 
     public CopilotoService(
         IJogoRepository jogos,
@@ -84,7 +88,8 @@ public sealed class CopilotoService
         IPagamentoRepository pagamentos,
         ListaOficialService listaOficial,
         ILlmProvider llm,
-        Pseudonimizador pseudonimizador)
+        Pseudonimizador pseudonimizador,
+        PrevisaoDemandaService previsaoDemanda)
     {
         _jogos = jogos;
         _alocacoes = alocacoes;
@@ -95,6 +100,7 @@ public sealed class CopilotoService
         _listaOficial = listaOficial;
         _llm = llm;
         _pseudonimizador = pseudonimizador;
+        _previsaoDemanda = previsaoDemanda;
     }
 
     public async Task<CopilotoRespostaResponse?> InterpretarAsync(
@@ -201,8 +207,8 @@ public sealed class CopilotoService
         {
             jogo = new
             {
-                competicao = jogo.CompeticaoCodigo,
-                adversario = jogo.Adversario,
+                competicao = jogo.Competicao.Codigo,
+                adversario = jogo.Adversario.Nome,
                 data = jogo.Data.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 horarioSaida = jogo.HorarioSaida.ToString("HH:mm", CultureInfo.InvariantCulture)
             },
@@ -304,15 +310,34 @@ public sealed class CopilotoService
 
         if (temConsulta)
         {
-            if (!string.Equals(bruta.Consulta!.Trim(), "lista_oficial", StringComparison.OrdinalIgnoreCase))
-                throw new DomainException("Proposta de IA inválida: consulta desconhecida.");
+            var consulta = bruta.Consulta!.Trim();
 
-            var lista = await _listaOficial.GerarAsync(jogoId);
+            if (string.Equals(consulta, "lista_oficial", StringComparison.OrdinalIgnoreCase))
+            {
+                var lista = await _listaOficial.GerarAsync(jogoId);
 
-            if (lista is null)
-                return null;
+                if (lista is null)
+                    return null;
 
-            return new CopilotoRespostaResponse("resposta", string.Empty, lista.Texto, new List<CopilotoAcao>());
+                return new CopilotoRespostaResponse("resposta", string.Empty, lista.Texto, new List<CopilotoAcao>());
+            }
+
+            if (string.Equals(consulta, "previsao_demanda", StringComparison.OrdinalIgnoreCase))
+            {
+                var previsao = await _previsaoDemanda.PreverAsync(jogoId, cancellationToken);
+
+                if (previsao is null)
+                    return null;
+
+                var texto = PrevisaoDemandaService.FormatarTexto(
+                    previsao,
+                    jogo.Competicao.Codigo,
+                    jogo.Adversario.Nome);
+
+                return new CopilotoRespostaResponse("resposta", string.Empty, texto, new List<CopilotoAcao>());
+            }
+
+            throw new DomainException("Proposta de IA inválida: consulta desconhecida.");
         }
 
         if (bruta.Acoes is null)

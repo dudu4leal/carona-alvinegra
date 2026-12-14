@@ -101,13 +101,6 @@ public class GrupoTests
     }
 
     [Fact]
-    public void Jogo_RejeitaAdversarioVazio()
-    {
-        Assert.Throws<DomainException>(() =>
-            new Jogo("BR-26", " ", new DateTime(2026, 10, 20), new TimeOnly(18, 30), "Praça da Liberdade"));
-    }
-
-    [Fact]
     public void Pagamento_IniciaNaoPago_EAlternaEstado()
     {
         var pagamento = new Pagamento(Guid.NewGuid(), Guid.NewGuid());

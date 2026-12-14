@@ -23,6 +23,12 @@ public class ListaOficialServiceTests
 
         public Task<List<Jogo>> GetAllAsync() => Task.FromResult(Jogos.ToList());
 
+        public Task<bool> ExistsByAdversarioAsync(Guid adversarioId) =>
+            Task.FromResult(Jogos.Any(j => j.AdversarioId == adversarioId));
+
+        public Task<bool> ExistsByCompeticaoAsync(Guid competicaoId) =>
+            Task.FromResult(Jogos.Any(j => j.CompeticaoId == competicaoId));
+
         public Task AddAsync(Jogo jogo)
         {
             Jogos.Add(jogo);
@@ -112,8 +118,8 @@ public class ListaOficialServiceTests
     private static Jogo CriarJogo(FakeJogoRepository jogos)
     {
         var jogo = new Jogo(
-            "BR-26",
-            "Vasco",
+            new Competicao("Brasileirão 2026", "BR-26"),
+            new Adversario("Vasco"),
             new DateTime(2026, 10, 7),
             new TimeOnly(17, 0),
             "Praça 14 bis");

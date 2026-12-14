@@ -22,6 +22,32 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.Adversario", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Logo")
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("LogoContentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Nome")
+                        .IsUnique();
+
+                    b.ToTable("Adversarios", (string)null);
+                });
+
             modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.Alocacao", b =>
                 {
                     b.Property<Guid>("Id")
@@ -46,6 +72,61 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                     b.HasIndex("JogoId");
 
                     b.ToTable("Alocacoes", (string)null);
+                });
+
+            modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.CheckinEmbarque", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Embarcou")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("HorarioCheckin")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("JogoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ParticipanteId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JogoId");
+
+                    b.HasIndex("ParticipanteId", "JogoId")
+                        .IsUnique();
+
+                    b.ToTable("CheckinsEmbarque", (string)null);
+                });
+
+            modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.Competicao", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique();
+
+                    b.HasIndex("Nome")
+                        .IsUnique();
+
+                    b.ToTable("Competicoes", (string)null);
                 });
 
             modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.Grupo", b =>
@@ -75,15 +156,11 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<string>("Adversario")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                    b.Property<Guid>("AdversarioId")
+                        .HasColumnType("uuid");
 
-                    b.Property<string>("CompeticaoCodigo")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
+                    b.Property<Guid>("CompeticaoId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTime>("Data")
                         .HasColumnType("timestamp with time zone");
@@ -97,6 +174,10 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AdversarioId");
+
+                    b.HasIndex("CompeticaoId");
 
                     b.ToTable("Jogos", (string)null);
                 });
@@ -492,6 +573,40 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                         .HasForeignKey("JogoId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.CheckinEmbarque", b =>
+                {
+                    b.HasOne("CaronaAlvinegra.Domain.Entities.Jogo", null)
+                        .WithMany()
+                        .HasForeignKey("JogoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CaronaAlvinegra.Domain.Entities.Participante", null)
+                        .WithMany()
+                        .HasForeignKey("ParticipanteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.Jogo", b =>
+                {
+                    b.HasOne("CaronaAlvinegra.Domain.Entities.Adversario", "Adversario")
+                        .WithMany()
+                        .HasForeignKey("AdversarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CaronaAlvinegra.Domain.Entities.Competicao", "Competicao")
+                        .WithMany()
+                        .HasForeignKey("CompeticaoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Adversario");
+
+                    b.Navigation("Competicao");
                 });
 
             modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.ListaEspera", b =>
