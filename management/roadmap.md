@@ -31,9 +31,12 @@
 | 100 | deploy | implemented | V7 |
 | 110 | atribuicao-responsavel-van | audited | V3 |
 | 120 | alocacao-manual | audited | V8 |
-| 130 | listas-ordenacao-e-edicao | implemented | V1 |
-| 140 | convocacao-jogo | implemented | V1, V2 |
-| 150 | design-system-ui | implemented | V6 |
+| 130 | listas-ordenacao-e-edicao | audited | V1 |
+| 140 | convocacao-jogo | audited | V1, V2 |
+| 150 | design-system-ui | audited | V6 |
+| 160 | alocacao-manual-outra-rota | implemented | V8 |
+
+> Backlog ainda **não especificado** (ideias de produto, IA e melhorias): `management/ideias-futuras/ideias.md`.
 
 ---
 
@@ -52,7 +55,8 @@
               └─> 110 (atribuicao-responsavel-van)  [depende de 40, 70, 80, 90]
                     ├─> 100 (deploy)                [depende de 10..110]
                     └─> 120 (alocacao-manual)       [depende de 20, 40, 70, 80, 90, 110; supersede partes de 20/40/70/80/90]
-                          └─> 130 (listas-ordenacao-e-edicao) [depende de 40, 90; supersede a edição inline de 40/90]
+                          ├─> 130 (listas-ordenacao-e-edicao) [depende de 40, 90; supersede a edição inline de 40/90]
+                          └─> 160 (alocacao-manual-outra-rota) [depende de 120; libera mover manualmente para van/spin de outra rota]
                                 └─> 140 (convocacao-jogo)     [depende de 50, 60, 70, 90, 130; supersede o escopo de pagamentos/alocação de 60/70]
                                       └─> 150 (design-system-ui) [depende de 90, 130, 140; supersede o estilo visual de 90/130/140]
 ```
