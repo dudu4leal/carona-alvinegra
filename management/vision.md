@@ -57,7 +57,6 @@ Publica o sistema para uso real do Jones em um VPS Linux, empacotado com Docker 
 **Delivered by:** Spec 100 (deploy)
 
 ### V8: Alocação visível e ajustável
-
 Mostra a alocação do jeito que o Jones decide: por rota, com os **nomes das pessoas** em cada van e spin, e um diagnóstico explícito de viabilidade (`12 confirmados → van possível`; `7 confirmados → faltam 5, não cabe na spin`). O Jones cria e remove vans/spins, move grupos ou pessoas individuais e força uma van abaixo de 12 quando ele sabe que mais gente vai pagar. O cadastro deixa de exigir grupo: cada participante tem a própria **rota**, e o grupo (quando existe) mantém a sua, com validação de igualdade.
 
-**Delivered by:** Spec 120 (alocacao-manual)
+**Delivered by:** Spec 120 (alocacao-manual), Spec 160 (alocacao-manual-outra-rota)

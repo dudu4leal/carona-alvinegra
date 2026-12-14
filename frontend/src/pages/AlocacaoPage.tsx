@@ -22,12 +22,15 @@ import {
   definirResponsavelVan,
   moverParticipantes,
   obterAlocacao,
+  obterConvocados,
   obterResumo,
   removerSpin,
   removerVan,
 } from '../api/client';
+import { contarConvocadosPorGrupo } from '../lib/convocacao';
 import type {
   Alocacao,
+  Convocado,
   Grupo,
   Jogo,
   Participante,
@@ -132,11 +135,12 @@ function Coluna({
 }) {
   const { setNodeRef, isOver } = useDroppable({ id, data: dados });
   const ehOrigem = arrasto?.containerId === id;
+  const mesmaRota = arrasto !== null && arrasto.rota === dados.rota;
+  // Van/spin aceitam pessoa de outra rota (movimento manual); "Não alocados" é da rota da pessoa.
   const valido =
     arrasto !== null &&
     !ehOrigem &&
-    arrasto.rota === dados.rota &&
-    (dados.tipo === 'fora' || dados.ocupacao < dados.capacidade);
+    (dados.tipo === 'fora' ? mesmaRota : dados.ocupacao < dados.capacidade);
 
   const classes = ['coluna'];
 
@@ -166,6 +170,7 @@ export default function AlocacaoPage() {
   const [jogoId, setJogoId] = useState('');
   const [alocacoes, setAlocacoes] = useState<Alocacao[]>([]);
   const [resumo, setResumo] = useState<RotaResumo[]>([]);
+  const [convocados, setConvocados] = useState<Convocado[]>([]);
   const [rascunhos, setRascunhos] = useState<Record<string, RascunhoVan>>({});
   const [arrasto, setArrasto] = useState<ArrastoAtivo | null>(null);
   const [erro, setErro] = useState('');
@@ -206,14 +211,16 @@ export default function AlocacaoPage() {
     if (!id) {
       setAlocacoes([]);
       setResumo([]);
+      setConvocados([]);
       setRascunhos({});
       return;
     }
 
     try {
-      const [alocacoesData, resumoData] = await Promise.all([
+      const [alocacoesData, resumoData, convocadosData] = await Promise.all([
         obterAlocacao(id),
         obterResumo(id),
+        obterConvocados(id),
       ]);
 
       if (atual !== sequencia.current) {
@@ -222,6 +229,7 @@ export default function AlocacaoPage() {
 
       setAlocacoes(alocacoesData);
       setResumo(resumoData);
+      setConvocados(convocadosData);
       setRascunhos(montarRascunhos(alocacoesData));
       setErro('');
     } catch (error) {
@@ -232,11 +240,13 @@ export default function AlocacaoPage() {
       if (axios.isAxiosError(error) && error.response?.status === 404) {
         setAlocacoes([]);
         setResumo([]);
+        setConvocados([]);
         setRascunhos({});
         setErro('');
       } else {
         setAlocacoes([]);
         setResumo([]);
+        setConvocados([]);
         setRascunhos({});
         setErro(apiErrorMessage(error));
       }
@@ -261,6 +271,21 @@ export default function AlocacaoPage() {
     [grupos],
   );
 
+  // FR-003: grupos com convocação parcial aparecem como aviso na rota.
+  const gruposParciais = useMemo(() => {
+    const convocadosPorGrupo = contarConvocadosPorGrupo(convocados);
+
+    return grupos
+      .map((grupo) => ({
+        id: grupo.id,
+        rota: grupo.rota,
+        nome: grupo.nome,
+        convocados: convocadosPorGrupo.get(grupo.id) ?? 0,
+        total: grupo.participantes.length,
+      }))
+      .filter((grupo) => grupo.convocados > 0 && grupo.convocados < grupo.total);
+  }, [grupos, convocados]);
+
   const rotasComDados = useMemo(
     () =>
       ROTAS.filter(
@@ -282,6 +307,10 @@ export default function AlocacaoPage() {
     return grupo ? `${participante.nome} (${grupo.nome})` : participante.nome;
   }
 
+  function rotaDoParticipante(id: string): Rota | null {
+    return participantePorId.get(id)?.rota ?? null;
+  }
+
   function alocacaoDaRota(rota: Rota): Alocacao | undefined {
     return alocacoes.find((alocacao) => alocacao.rota === rota);
   }
@@ -300,6 +329,17 @@ export default function AlocacaoPage() {
 
     if (alocacao?.spin) {
       opcoes.push({ value: `spin:${alocacao.spin.id}`, label: 'Spin' });
+    }
+
+    // Manual: vans e spins da outra rota também são destinos válidos (a automática é por rota).
+    for (const outra of alocacoes.filter((item) => item.rota !== rota)) {
+      outra.vans.forEach((van, indice) => {
+        opcoes.push({ value: `van:${van.id}`, label: `Van ${indice + 1} (${outra.rota})` });
+      });
+
+      if (outra.spin) {
+        opcoes.push({ value: `spin:${outra.spin.id}`, label: `Spin (${outra.rota})` });
+      }
     }
 
     return opcoes;
@@ -405,8 +445,8 @@ export default function AlocacaoPage() {
       return;
     }
 
-    if (destino.rota !== ativo.rota) {
-      setErro('Participante de outra rota.');
+    if (destino.tipo === 'fora' && destino.rota !== ativo.rota) {
+      setErro('Não alocados é apenas da rota do participante.');
       return;
     }
 
@@ -541,11 +581,13 @@ export default function AlocacaoPage() {
       </div>
 
       {carregando ? (
-        <p>Carregando…</p>
+        <p className="carregando">Carregando…</p>
       ) : !jogoId ? (
-        <p>Selecione um jogo para alocar.</p>
+        <p className="vazio">Selecione um jogo para alocar.</p>
       ) : rotasComDados.length === 0 ? (
-        <p>Nenhuma alocação e nenhum participante. Cadastre participantes ou clique em &quot;Alocar&quot;.</p>
+        <p className="vazio">
+          Nenhuma alocação e nenhum participante. Cadastre participantes ou clique em &quot;Alocar&quot;.
+        </p>
       ) : (
         <DndContext
           sensors={sensors}
@@ -591,6 +633,14 @@ export default function AlocacaoPage() {
                   <p>Sem participantes nesta rota.</p>
                 )}
 
+                {gruposParciais
+                  .filter((grupo) => grupo.rota === rota)
+                  .map((grupo) => (
+                    <p key={grupo.id} className="aviso">
+                      Grupo {grupo.nome} tem {grupo.convocados} de {grupo.total} convocados
+                    </p>
+                  ))}
+
                 {!alocacao ? (
                   <p className="vazio">
                     Nenhuma van ou spin nesta rota. Clique em &quot;Alocar&quot; ou crie uma van/spin.
@@ -628,20 +678,27 @@ export default function AlocacaoPage() {
                             <p className="vazio">Arraste pessoas para cá.</p>
                           ) : (
                             <ul className="lista-pessoas">
-                              {van.participanteIds.map((participanteId) => (
-                                <PessoaArrastavel
-                                  key={participanteId}
-                                  id={participanteId}
-                                  rota={rota}
-                                  containerId={`van:${van.id}`}
-                                  disabled={processando}
-                                >
-                                  {rotuloDoParticipante(participanteId)}
-                                  {participanteId === van.responsavelId && (
-                                    <span className="marca resp">Resp</span>
-                                  )}
-                                </PessoaArrastavel>
-                              ))}
+                              {van.participanteIds.map((participanteId) => {
+                                const origem = rotaDoParticipante(participanteId);
+
+                                return (
+                                  <PessoaArrastavel
+                                    key={participanteId}
+                                    id={participanteId}
+                                    rota={origem ?? rota}
+                                    containerId={`van:${van.id}`}
+                                    disabled={processando}
+                                  >
+                                    {rotuloDoParticipante(participanteId)}
+                                    {origem && origem !== rota && (
+                                      <span className="selo selo-rota">{origem}</span>
+                                    )}
+                                    {participanteId === van.responsavelId && (
+                                      <span className="marca resp">Resp</span>
+                                    )}
+                                  </PessoaArrastavel>
+                                );
+                              })}
                             </ul>
                           )}
 
@@ -714,17 +771,24 @@ export default function AlocacaoPage() {
                           <p className="vazio">Arraste pessoas para cá.</p>
                         ) : (
                           <ul className="lista-pessoas">
-                            {alocacao.spin.participanteIds.map((participanteId) => (
-                              <PessoaArrastavel
-                                key={participanteId}
-                                id={participanteId}
-                                rota={rota}
-                                containerId={`spin:${alocacao.spin!.id}`}
-                                disabled={processando}
-                              >
-                                {rotuloDoParticipante(participanteId)}
-                              </PessoaArrastavel>
-                            ))}
+                            {alocacao.spin.participanteIds.map((participanteId) => {
+                              const origem = rotaDoParticipante(participanteId);
+
+                              return (
+                                <PessoaArrastavel
+                                  key={participanteId}
+                                  id={participanteId}
+                                  rota={origem ?? rota}
+                                  containerId={`spin:${alocacao.spin!.id}`}
+                                  disabled={processando}
+                                >
+                                  {rotuloDoParticipante(participanteId)}
+                                  {origem && origem !== rota && (
+                                    <span className="selo selo-rota">{origem}</span>
+                                  )}
+                                </PessoaArrastavel>
+                              );
+                            })}
                           </ul>
                         )}
 

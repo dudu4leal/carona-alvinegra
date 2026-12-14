@@ -40,12 +40,11 @@ public class Alocacao
         }
     }
 
-    public void RemoverEscalado(IEnumerable<Guid> participanteIds)
-    {
-        var remover = participanteIds.ToHashSet();
-        _participantesEscalados.RemoveAll(id => remover.Contains(id));
-    }
-
+    /// <summary>
+    /// Remove os participantes de tudo o que é "posição" nesta alocação: vans, spin e escalados.
+    /// Usado antes de inserir no destino, inclusive quando o destino é de outra rota
+    /// (movimentação manual entre rotas).
+    /// </summary>
     public void RemoverParticipantes(IEnumerable<Guid> participanteIds)
     {
         var ids = participanteIds.ToList();
@@ -54,5 +53,8 @@ public class Alocacao
             van.RemoverParticipantes(ids);
 
         Spin?.RemoverParticipantes(ids);
+
+        var remover = ids.ToHashSet();
+        _participantesEscalados.RemoveAll(id => remover.Contains(id));
     }
 }

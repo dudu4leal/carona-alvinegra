@@ -81,6 +81,13 @@ export default function JogoVansPage() {
     return grupo ? `${participante.nome} (${grupo.nome})` : participante.nome;
   }
 
+  /** Rota da pessoa quando ela está num veículo de outra rota (movimento manual). */
+  function rotaDeOrigem(participanteId: string, rota: Rota): Rota | null {
+    const participante = participantePorId.get(participanteId);
+
+    return participante && participante.rota !== rota ? participante.rota : null;
+  }
+
   const rotas = ROTAS.filter((rota) => alocacoes.some((a) => a.rota === rota));
 
   if (naoEncontrado) {
@@ -99,7 +106,7 @@ export default function JogoVansPage() {
     return (
       <section>
         <h1>Vans do jogo</h1>
-        <p>Carregando…</p>
+        <p className="carregando">Carregando…</p>
       </section>
     );
   }
@@ -125,7 +132,7 @@ export default function JogoVansPage() {
       </div>
 
       {rotas.length === 0 ? (
-        <p>Nenhuma van ou spin. Rode a alocação.</p>
+        <p className="vazio">Nenhuma van ou spin. Rode a alocação.</p>
       ) : (
         rotas.map((rota) => {
           const alocacao = alocacoes.find((item) => item.rota === rota);
@@ -154,6 +161,11 @@ export default function JogoVansPage() {
                       {van.participanteIds.map((participanteId, posicao) => (
                         <li key={participanteId}>
                           {posicao + 1}. {rotulo(participanteId)}
+                          {rotaDeOrigem(participanteId, rota) && (
+                            <span className="selo selo-rota">
+                              {rotaDeOrigem(participanteId, rota)}
+                            </span>
+                          )}
                           {participanteId === van.responsavelId ? ' (Resp)' : ''}
                         </li>
                       ))}
@@ -161,7 +173,7 @@ export default function JogoVansPage() {
                   </div>
                 ))
               ) : (
-                <p>Nenhuma van nesta rota.</p>
+                <p className="vazio">Nenhuma van nesta rota.</p>
               )}
 
               {alocacao?.spin && (
@@ -173,6 +185,11 @@ export default function JogoVansPage() {
                     {alocacao.spin.participanteIds.map((participanteId, posicao) => (
                       <li key={participanteId}>
                         {posicao + 1}. {rotulo(participanteId)}
+                        {rotaDeOrigem(participanteId, rota) && (
+                          <span className="selo selo-rota">
+                            {rotaDeOrigem(participanteId, rota)}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ol>

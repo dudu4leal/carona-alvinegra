@@ -177,7 +177,8 @@ um participante sem grupo (unidade de 1).
 - [ ] Antes de inserir, os participantes são removidos de qualquer van/spin do **mesmo jogo** (movimentação atômica).
 - [ ] Mover para van respeita `Van.Capacidade` (15); excedente retorna 400 `Van lotada: capacidade 15.`
 - [ ] Mover para spin respeita `Spin.Capacidade` (6); excedente retorna 400 `Spin lotada: capacidade 6.`
-- [ ] Mover participante cuja `Rota` difere do destino retorna 400 `Participante de outra rota.`
+- [ ] ~~Mover participante cuja `Rota` difere do destino retorna 400 `Participante de outra rota.`~~
+      *(Substituído pelo Spec 160: van/spin aceitam pessoa de outra rota no ajuste manual.)*
 - [ ] Mover para `fora` adiciona os IDs a `ParticipantesEscalados`; mover para van/spin remove os IDs de `ParticipantesEscalados`.
 - [ ] Se `ResponsavelId` da van de origem for um participante movido, ela passa a `Guid.Empty` (sem responsável).
 - [ ] A resposta é a lista completa `AlocacaoResponse[]` do jogo (mesmo contrato do `GET`).
@@ -270,7 +271,8 @@ um participante sem grupo (unidade de 1).
 - **Spin manual com 0 pessoas:** permitida; não entra na lista oficial.
 - **Mover todos os participantes de uma van para fora:** van permanece existindo com 0/15.
 - **Rota só com pendentes:** aparece no resumo com `Confirmados = 0` e mensagem `Sem confirmados nesta rota.`
-- **Participante em grupo de rota X tentando ser movido para van da rota Y:** 400.
+- **Participante em grupo de rota X tentando ser movido para van da rota Y:** 400
+  *(substituído pelo Spec 160: passa a ser permitido na van/spin; só "Não alocados" continua preso à rota da pessoa)*.
 - **Alocar com jogo inexistente:** 404 (comportamento existente).
 - **Duas abas abertas:** a última escrita vence; a tela recarrega a alocação após cada mutação.
 

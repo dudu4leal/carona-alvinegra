@@ -149,18 +149,59 @@ public class AlocacaoMovimentacaoTests
     }
 
     [Fact]
-    public async Task MoverAsync_ParticipanteDeOutraRota_LancaDomainException()
+    public async Task MoverAsync_ParticipanteDeOutraRota_EntraNaVanDeDestino()
     {
-        var (c, jogo, alocacao) = CriarCenario(Rota.Bingen);
-        var van = AdicionarVan(alocacao, Array.Empty<Guid>());
-        var solo = c.CriarSolo(Rota.Quitandinha);
+        var (c, jogo, alocacaoBingen) = CriarCenario(Rota.Bingen);
+        var alocacaoQuitandinha = new Alocacao(jogo.Id, Rota.Quitandinha);
+        c.Alocacoes.Itens.Add(alocacaoQuitandinha);
+        var vanQuitandinha = AdicionarVan(alocacaoQuitandinha, Array.Empty<Guid>());
+        var solo = c.CriarSolo(Rota.Bingen);
+        alocacaoBingen.Escalar(new[] { solo.Id });
+
+        var resultado = await c.Service.MoverAsync(
+            jogo.Id,
+            new MoverParticipantesRequest(
+                new List<Guid> { solo.Id }, DestinoAlocacao.Van, vanQuitandinha.Id));
+
+        Assert.NotNull(resultado);
+        Assert.Contains(solo.Id, vanQuitandinha.ParticipanteIds);
+        Assert.DoesNotContain(solo.Id, alocacaoBingen.ParticipantesEscalados);
+    }
+
+    [Fact]
+    public async Task MoverAsync_ParticipanteDeOutraRota_EntraNaSpinDeDestino()
+    {
+        var (c, jogo, alocacaoBingen) = CriarCenario(Rota.Bingen);
+        var solo = c.CriarSolo(Rota.Bingen);
+        alocacaoBingen.Escalar(new[] { solo.Id });
+        var alocacaoQuitandinha = new Alocacao(jogo.Id, Rota.Quitandinha);
+        c.Alocacoes.Itens.Add(alocacaoQuitandinha);
+        var spin = new SpinAlocado(Array.Empty<Guid>());
+        alocacaoQuitandinha.DefinirSpin(spin);
+
+        var resultado = await c.Service.MoverAsync(
+            jogo.Id,
+            new MoverParticipantesRequest(new List<Guid> { solo.Id }, DestinoAlocacao.Spin, spin.Id));
+
+        Assert.NotNull(resultado);
+        Assert.Contains(solo.Id, spin.ParticipanteIds);
+        Assert.DoesNotContain(solo.Id, alocacaoBingen.ParticipantesEscalados);
+    }
+
+    [Fact]
+    public async Task MoverAsync_ParticipantesDeRotasDiferentesParaFora_LancaDomainException()
+    {
+        var (c, jogo, _) = CriarCenario(Rota.Bingen);
+        var bingen = c.CriarSolo(Rota.Bingen);
+        var quitandinha = c.CriarSolo(Rota.Quitandinha);
 
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
             c.Service.MoverAsync(
                 jogo.Id,
-                new MoverParticipantesRequest(new List<Guid> { solo.Id }, DestinoAlocacao.Van, van.Id)));
+                new MoverParticipantesRequest(
+                    new List<Guid> { bingen.Id, quitandinha.Id }, DestinoAlocacao.Fora, null)));
 
-        Assert.Contains("outra rota", ex.Message);
+        Assert.Contains("rotas diferentes", ex.Message);
     }
 
     [Fact]

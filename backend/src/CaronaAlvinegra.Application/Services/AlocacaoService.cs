@@ -251,9 +251,14 @@ public class AlocacaoService
             if (destino is null)
                 throw new DomainException("Destino não encontrado neste jogo.");
 
-            if (participantes.Any(p => p.Rota != destino.Rota))
-                throw new DomainException("Participante de outra rota.");
+            // Movimentação manual: van/spin aceitam pessoa de outra rota
+            // (ex.: alguém de Bingen numa van de Quitandinha). A alocação automática
+            // continua separando por rota.
         }
+
+        if (request.Destino == DestinoAlocacao.Fora &&
+            participantes.Select(p => p.Rota).Distinct().Count() > 1)
+            throw new DomainException("Participantes de rotas diferentes.");
 
         foreach (var alocacao in alocacoes)
             alocacao.RemoverParticipantes(ids);
@@ -261,15 +266,14 @@ public class AlocacaoService
         if (request.Destino == DestinoAlocacao.Van)
         {
             vanDestino!.AdicionarParticipantes(ids);
-            destino!.RemoverEscalado(ids);
         }
         else if (request.Destino == DestinoAlocacao.Spin)
         {
             spinDestino!.AdicionarParticipantes(ids);
-            destino!.RemoverEscalado(ids);
         }
         else
         {
+            // "Não alocados" é sempre da rota do participante.
             var rota = participantes[0].Rota;
             alocacoes.FirstOrDefault(a => a.Rota == rota)?.Escalar(ids);
         }
