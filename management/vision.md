@@ -85,3 +85,9 @@ Adversários e competições deixam de ser texto livre no jogo e viram cadastros
 Com base no histórico de embarques (check-ins) por jogo e rota, o sistema estima quantas pessoas vão em cada rota e sugere quantas vans/spins abrir, usando dia do jogo, horário de saída, adversário e competição numa **regressão linear determinística e explicável**. Enquanto não há histórico mínimo de check-ins, responde com a média móvel e informa qual método foi usado (`media-movel` × `regressao`). A sugestão de veículos sai das mesmas regras do domínio (van 15 com mínimo 12, spin 6, sobra 7–11 escala para o Jones) e vem com faixa de erro. A previsão é **consultiva**: o `Alocador` e as regras de van/spin continuam decidindo, e o Biriba responde à pergunta em pt-BR com os números calculados pelo backend (o LLM só narra, nunca calcula).
 
 **Delivered by:** Spec 230 (previsao-demanda)
+
+### V13: Publicação sem servidor no Railway (PaaS)
+
+Coloca o sistema no ar para o Jones sem alugar VPS e sem operar servidor: backend, frontend e previsor de demanda como serviços Docker no Railway (plano Hobby, pago por uso) e PostgreSQL gerenciado no próprio Railway (serviço com volume). A rede privada do Railway liga backend, predictor e banco sem expor portas internas; o TLS e os domínios públicos saem prontos do Railway; o deploy é um `git push` com configuração versionada (`railway.json` por serviço) e segredos somente no painel. O caminho VPS + Docker Compose do Spec 100 permanece documentado como plano B. Diferente do plano free do Render, o Hobby não dorme os serviços (sem cold start); o custo é variável (~US$ 10–18/mês estimado conforme uso, conferir no painel).
+
+**Delivered by:** Spec 260 (deploy-railway)

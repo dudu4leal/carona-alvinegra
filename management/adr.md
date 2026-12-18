@@ -117,3 +117,29 @@ This file records architecture decisions that affect the project. Each ADR descr
 **Rationale:** Python/scikit-learn atende à expectativa de ML sem contaminar o backend C#; o sidecar HTTP é o menor acoplamento (contrato JSON explícito, testável dos dois lados, evolução do modelo sem tocar no C#); determinismo e testabilidade são preservados (modelo puro em Python com `pytest`; C# testa contrato, cliente e serviço com fakes). Não publicar porta no host mantém a superfície de ataque igual à atual.
 
 **Consequences:** +1 container e ~250–350 MB de memória no VPS (rever o dimensionamento do Spec 100 se necessário); mais uma toolchain (Python) para manter o modelo; dependências Python fixadas para reprodutibilidade; o endpoint `/previsao-demanda` passa a depender de um serviço interno (healthcheck + `depends_on: service_healthy`); `docker-compose.yml` e `deploy.md` ganham o novo serviço; rollback remove o serviço sem afetar o resto do sistema.
+
+---
+
+## ADR-008: Produção em PaaS no Railway, com o VPS como plano B
+
+**Date:** 2026-12-18
+**Status:** accepted
+
+**Context:** O deploy do Spec 100 (VPS Linux + Docker Compose) está `implemented` mas nunca foi validado num VPS real. O sistema tem um único usuário (o Jones), uso esporádico, e o dono aceitou custo mensal variável do Railway (plano Hobby, pago por uso) em troca de não operar servidor. Um VPS compatível (2 vCPU / 4 GB, exigido pelo `deploy.md` e pelo predictor do ADR-007) custa ~R$ 35/mês fixos e exige SSH, firewall, Docker e TLS. O código já favorece um PaaS: o frontend lê `VITE_API_URL` (o `frontend/Dockerfile` já declara `ARG VITE_API_URL=/`), o backend aceita CORS de qualquer origem (`Program.cs`, `AddCors` com `AllowAnyOrigin`), as migrations rodam no startup com até 10 tentativas e o predictor é um serviço HTTP isolado.
+
+**Decision:**
+- Produção no **Railway (plano Hobby)**, com **quatro** serviços no mesmo projeto:
+  - `carona-backend` (Web Service, `backend/Dockerfile`, porta 8080, com domínio público);
+  - `carona-predictor` (Web Service, `predictor/Dockerfile`, porta 8000, **somente rede privada**);
+  - `carona-frontend` (Web Service, `frontend/Dockerfile` nginx, porta 80, com domínio público);
+  - `Postgres` (PostgreSQL do Railway, com volume).
+- **Rede privada** do Railway entre os serviços: `Previsao__BaseUrl=http://carona-predictor.railway.internal:8000`. A conexão do backend com o Postgres é montada com **variáveis de referência** (`Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}`), porque o Npgsql não aceita a URI `DATABASE_URL`.
+- O SPA continua chamando a API **cross-origin** (`VITE_API_URL=https://<carona-backend>.up.railway.app`), sem mudança no `nginx.conf`. O `VITE_API_URL` é injetado no build: o Railway repassa as variáveis do serviço como build args para builds Docker e o `frontend/Dockerfile` já declara o `ARG VITE_API_URL` correspondente.
+- Portas fixas e documentadas: 8080 (backend), 8000 (predictor, com `PORT=8000` explícito), 80 (frontend); o domínio público do Railway é gerado com o *target port* correspondente. O `predictor/Dockerfile` honra `$PORT` com fallback 8000 (mantém Compose/VPS em 8000).
+- **Configuração versionada por serviço:** `backend/railway.json`, `predictor/railway.json` e `frontend/railway.json` (builder Dockerfile, caminho do Dockerfile, healthcheck `/health` — e `/` no frontend). Segredos (`Jwt__Key`, `SeedAdmin__Email`, `SeedAdmin__Password`, `Llm__*`) ficam só no painel do Railway.
+- **Plano B mantido:** `docker-compose.yml` + `deploy.md` (VPS) e o **ADR-005** permanecem válidos e intocados como caminho auto-hospedado.
+- `deploy-railway.md` é o runbook operacional da produção (projeto, Postgres, serviços, variáveis, domínios, verificação, operação, diagnóstico, custos).
+
+**Rationale:** sem operação de servidor; o Railway builda as imagens, emite TLS e domínios automáticos e **não dorme** serviços no Hobby (sem cold start, diferente do free tier do Render); o PostgreSQL no próprio projeto evita cruzar provedores e permite usar variáveis de referência; a stack atual é compatível sem mudança de domínio, API ou schema. O custo é variável (~US$ 10–18/mês estimado para os quatro serviços), aceito pelo dono em troca do custo operacional zero.
+
+**Consequences:** custo mensal variável (depende do uso; conferir o painel de usage e ativar limite de gasto); sem SSH — diagnóstico por logs do painel; os `railway.json` por serviço exigem definir o caminho do arquivo de config no painel (ou configurar Dockerfile Path e Healthcheck manualmente); dependência de um provedor (Railway); o caminho VPS permanece documentado como alternativa; o spec só vai de `implemented` para `audited` após a validação ao vivo no Railway.
