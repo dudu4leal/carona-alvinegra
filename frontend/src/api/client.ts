@@ -13,6 +13,7 @@ import type {
   HistoricoChatItem,
   ListaOficial,
   MoverParticipantesRequest,
+  PainelResposta,
   Rota,
   RotaResumo,
   SpinAlocado,
@@ -213,4 +214,8 @@ export function desembarcar(jogoId: string, participanteId: string): Promise<Che
   return api
     .post<Checkin>(`/api/jogos/${jogoId}/checkins/${participanteId}/desembarcar`)
     .then((response) => response.data);
+}
+
+export function obterPainel(): Promise<PainelResposta> {
+  return api.get<PainelResposta>('/api/painel').then((response) => response.data);
 }

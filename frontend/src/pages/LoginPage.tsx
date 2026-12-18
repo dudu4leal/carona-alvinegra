@@ -15,7 +15,7 @@ export default function LoginPage() {
   const [enviando, setEnviando] = useState(false);
 
   if (token) {
-    return <Navigate to="/grupos" replace />;
+    return <Navigate to="/inicio" replace />;
   }
 
   async function entrar(event: FormEvent) {
@@ -25,7 +25,7 @@ export default function LoginPage() {
 
     try {
       await login(email, senha);
-      navigate('/grupos', { replace: true });
+      navigate('/inicio', { replace: true });
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         setErro('E-mail ou senha inválidos.');

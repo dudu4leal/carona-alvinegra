@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
+import { useSearchParams } from 'react-router-dom';
 import {
   api,
   apiErrorMessage,
@@ -11,6 +12,7 @@ import {
 } from '../api/client';
 import CabecalhoPagina from '../components/CabecalhoPagina';
 import Icone from '../components/Icone';
+import { useJogoDaUrl } from '../hooks/useJogoDaUrl';
 import { enfileirar, lerFila, novoId, sincronizarFila } from '../pwa/filaCheckins';
 import type { ItemFilaCheckin } from '../pwa/filaCheckins';
 import type { Alocacao, Checkin, Jogo, Participante, Rota } from '../types';
@@ -30,6 +32,11 @@ export default function DiaDoJogoPage() {
   const [carregandoJogo, setCarregandoJogo] = useState(false);
   const [salvandoId, setSalvandoId] = useState<string | null>(null);
   const jogoAtualRef = useRef('');
+  const [params] = useSearchParams();
+  const alvoDaUrl = params.get('jogo');
+  const alvoDaUrlValido = alvoDaUrl !== null && jogos.some((jogo) => jogo.id === alvoDaUrl);
+
+  useJogoDaUrl(jogos, jogoId, selecionarJogo);
 
   const ocupado = salvandoId !== null;
 
@@ -139,7 +146,7 @@ export default function DiaDoJogoPage() {
   }, [executarFlush]);
 
   useEffect(() => {
-    if (jogos.length === 0 || jogoId !== '') {
+    if (jogos.length === 0 || jogoId !== '' || alvoDaUrlValido) {
       return;
     }
 
@@ -157,7 +164,7 @@ export default function DiaDoJogoPage() {
     setJogoId(salvo);
     jogoAtualRef.current = salvo;
     void carregarJogo(salvo);
-  }, [jogos, jogoId]);
+  }, [jogos, jogoId, alvoDaUrlValido]);
 
   async function selecionarJogo(valor: string) {
     if (valor) {

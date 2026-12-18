@@ -87,7 +87,11 @@ Com base no histórico de embarques (check-ins) por jogo e rota, o sistema estim
 **Delivered by:** Spec 230 (previsao-demanda)
 
 ### V13: Publicação sem servidor no Railway (PaaS)
-
 Coloca o sistema no ar para o Jones sem alugar VPS e sem operar servidor: backend, frontend e previsor de demanda como serviços Docker no Railway (plano Hobby, pago por uso) e PostgreSQL gerenciado no próprio Railway (serviço com volume). A rede privada do Railway liga backend, predictor e banco sem expor portas internas; o TLS e os domínios públicos saem prontos do Railway; o deploy é um `git push` com configuração versionada (`railway.json` por serviço) e segredos somente no painel. O caminho VPS + Docker Compose do Spec 100 permanece documentado como plano B. Diferente do plano free do Render, o Hobby não dorme os serviços (sem cold start); o custo é variável (~US$ 10–18/mês estimado conforme uso, conferir no painel).
 
 **Delivered by:** Spec 260 (deploy-railway)
+
+### V14: Início operacional e uso confortável no celular
+A tela inicial deixa de ser o cadastro de grupos e passa a ser um **painel de operação**: o Jones abre o sistema e vê, numa chamada só (`GET /api/painel`), o **próximo jogo** (adversário, competição, data, saída, embarque e contagem regressiva, com destaque no dia do jogo), a **ocupação por rota** (confirmados, pendentes, van possível ou faltam N, com barra e o mínimo de 12), **pagamentos** (pagos de convocados), **check-in** (embarcados de convocados), os próximos jogos e as contagens de cadastros — cada painel com atalho para a tela correspondente já com o jogo selecionado (`?jogo=<id>`). No celular, a navegação vira **barra inferior fixa** (Início, Jogos, Alocação, Pagamentos e um "Mais" em folha), os alvos de toque passam a ≥ 44px, as tabelas viram **cartões** (com ordenação por seletor), o arrasto da alocação ganha sensor de toque (segurar 250 ms) sem bloquear a rolagem, o chat Biriba vira tela cheia com fundo clicável e o acabamento visual (painéis, barras, medalhões, esqueletos de carregamento) é refinado sobre a identidade alvinegra clara. O motor (`Alocador`), as regras 12/15/6 e os endpoints existentes não mudam: o painel só lê e agrega.
+
+**Delivered by:** Spec 270 (painel-inicial-e-mobile)

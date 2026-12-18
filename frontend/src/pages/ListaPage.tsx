@@ -1,4 +1,5 @@
 import CabecalhoPagina from '../components/CabecalhoPagina';
+import { useJogoDaUrl } from '../hooks/useJogoDaUrl';
 import { useCallback, useEffect, useState } from 'react';
 import { api, apiErrorMessage } from '../api/client';
 import type { Jogo, ListaOficial } from '../types';
@@ -11,6 +12,8 @@ export default function ListaPage() {
   const [copiado, setCopiado] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [gerando, setGerando] = useState(false);
+
+  useJogoDaUrl(jogos, jogoId, setJogoId);
 
   const carregarJogos = useCallback(async () => {
     setCarregando(true);

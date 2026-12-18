@@ -1,12 +1,14 @@
 import CabecalhoPagina from '../components/CabecalhoPagina';
 import ChatBiriba from '../components/ChatBiriba';
+import { useJogoDaUrl } from '../hooks/useJogoDaUrl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import axios from 'axios';
 import {
   DndContext,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   pointerWithin,
   useDraggable,
   useDroppable,
@@ -85,12 +87,14 @@ function montarRascunhos(alocacoes: Alocacao[]): Record<string, RascunhoVan> {
 
 function PessoaArrastavel({
   id,
+  nome,
   rota,
   containerId,
   disabled,
   children,
 }: {
   id: string;
+  nome: string;
   rota: Rota;
   containerId: string;
   disabled: boolean;
@@ -118,6 +122,7 @@ function PessoaArrastavel({
 
   return (
     <li ref={setNodeRef} style={style} className={classes.join(' ')} {...listeners} {...attributes}>
+      <span className="pessoa-nome">{nome}</span>
       {children}
     </li>
   );
@@ -180,8 +185,11 @@ export default function AlocacaoPage() {
   const [rotaAcao, setRotaAcao] = useState<Rota>('Quitandinha');
   const sequencia = useRef(0);
 
+  useJogoDaUrl(jogos, jogoId, setJogoId);
+
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 10 } }),
     useSensor(KeyboardSensor),
   );
 
@@ -687,11 +695,11 @@ export default function AlocacaoPage() {
                                     <PessoaArrastavel
                                       key={participanteId}
                                       id={participanteId}
+                                      nome={rotuloDoParticipante(participanteId)}
                                       rota={origem ?? rota}
                                       containerId={`van:${van.id}`}
                                       disabled={processando}
                                     >
-                                      {rotuloDoParticipante(participanteId)}
                                       {origem && origem !== rota && (
                                         <span className="selo selo-rota">{origem}</span>
                                       )}
@@ -780,11 +788,11 @@ export default function AlocacaoPage() {
                                   <PessoaArrastavel
                                     key={participanteId}
                                     id={participanteId}
+                                    nome={rotuloDoParticipante(participanteId)}
                                     rota={origem ?? rota}
                                     containerId={`spin:${alocacao.spin!.id}`}
                                     disabled={processando}
                                   >
-                                    {rotuloDoParticipante(participanteId)}
                                     {origem && origem !== rota && (
                                       <span className="selo selo-rota">{origem}</span>
                                     )}
@@ -826,11 +834,11 @@ export default function AlocacaoPage() {
                                 <PessoaArrastavel
                                   key={participanteId}
                                   id={participanteId}
+                                  nome={rotuloDoParticipante(participanteId)}
                                   rota={rota}
                                   containerId={`fora:${rota}`}
                                   disabled={processando}
                                 >
-                                  {rotuloDoParticipante(participanteId)}
                                   <span className="marca">em espera</span>
                                 </PessoaArrastavel>
                               ))}

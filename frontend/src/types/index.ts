@@ -202,3 +202,30 @@ export interface Checkin {
   embarcou: boolean;
   horarioCheckin: string | null;
 }
+
+export interface JogoPainel {
+  id: string;
+  competicaoId: string;
+  competicaoNome: string;
+  competicaoCodigo: string;
+  adversarioId: string;
+  adversarioNome: string;
+  adversarioLogo: string | null;
+  data: string;
+  horarioSaida: string;
+  pontoEmbarque: string;
+}
+
+export interface PainelResposta {
+  agoraUtc: string;
+  hojeBrasilia: string;
+  proximoJogo: JogoPainel | null;
+  ehDiaDoJogo: boolean;
+  diasAteProximoJogo: number | null;
+  jogosFuturos: number;
+  proximosJogos: JogoPainel[];
+  rotas: RotaResumo[];
+  convocacao: { total: number; pagos: number; naoPagos: number };
+  checkin: { embarcados: number; total: number };
+  cadastros: { participantes: number; grupos: number; adversarios: number; competicoes: number };
+}

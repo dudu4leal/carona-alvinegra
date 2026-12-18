@@ -47,6 +47,7 @@
 | 240 | telas-adversarios-competicoes | audited | V11 |
 | 250 | logo-adversario | audited | V11 |
 | 260 | deploy-railway | implemented | V13, ADR-008 |
+| 270 | painel-inicial-e-mobile | audited | V14 |
 
 > Backlog ainda **não especificado** (ideias de produto, IA e melhorias): `management/ideias-futuras/ideias.md`.
 
@@ -84,4 +85,6 @@
   └─> 230 (previsao-demanda) [depende de 220, 211 (checkin-embarque) como rótulo, 180/190 (consulta no Biriba)]
 
 260 (deploy-railway) [alternativa PaaS ao 100: Railway (3 serviços Docker + Postgres); depende de 10..250 concluídos]
+
+270 (painel-inicial-e-mobile) [depende de 40, 50, 60, 70, 130, 140, 150, 190, 211, 220, 250; supersede a navegação/tabelas do 150, a ordenação no celular do 130 e a rota inicial do 90]
 ```

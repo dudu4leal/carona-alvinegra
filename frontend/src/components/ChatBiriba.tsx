@@ -75,6 +75,36 @@ export default function ChatBiriba({ jogoId, alocacoes, participantes, onRecarre
   const jogoAtualRef = useRef(jogoId);
   const proximoId = useRef(1);
   const mensagensRef = useRef<HTMLDivElement>(null);
+  const refFechar = useRef<HTMLButtonElement>(null);
+  const abertoAnterior = useRef(false);
+
+  useEffect(() => {
+    if (aberto && window.matchMedia('(max-width: 640px)').matches) {
+      refFechar.current?.focus();
+    }
+
+    if (!aberto && abertoAnterior.current) {
+      document.querySelector<HTMLButtonElement>('.biriba-fab')?.focus();
+    }
+
+    abertoAnterior.current = aberto;
+  }, [aberto]);
+
+  useEffect(() => {
+    if (!aberto) {
+      return;
+    }
+
+    function aoTeclar(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setAberto(false);
+      }
+    }
+
+    window.addEventListener('keydown', aoTeclar);
+
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, [aberto]);
 
   useEffect(() => {
     jogoAtualRef.current = jogoId;
@@ -387,6 +417,15 @@ export default function ChatBiriba({ jogoId, alocacoes, participantes, onRecarre
 
   return (
     <>
+      {aberto && (
+        <button
+          type="button"
+          className="chat-fundo"
+          aria-label="Fechar Biriba"
+          onClick={() => setAberto(false)}
+        />
+      )}
+
       <aside className={aberto ? 'chat-biriba' : 'chat-biriba fechado'} aria-label="Chat Biriba">
         <header className="chat-biriba-topo">
           <h2>
@@ -403,7 +442,7 @@ export default function ChatBiriba({ jogoId, alocacoes, participantes, onRecarre
             >
               Situação
             </button>
-            <button type="button" onClick={() => setAberto(false)}>
+            <button type="button" onClick={() => setAberto(false)} ref={refFechar}>
               Fechar
             </button>
           </div>

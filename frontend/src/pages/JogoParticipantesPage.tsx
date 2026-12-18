@@ -184,22 +184,24 @@ export default function JogoParticipantesPage() {
 
             return (
               <tr key={participante.id}>
-                <td>
-                  <input
-                    type="checkbox"
-                    checked={convocado !== undefined}
-                    disabled={processando}
-                    onChange={() => void alternar(participante)}
-                    aria-label={`Convocar ${participante.nome}`}
-                  />
+                <td data-label="Vai">
+                  <label className="toque-44">
+                    <input
+                      type="checkbox"
+                      checked={convocado !== undefined}
+                      disabled={processando}
+                      onChange={() => void alternar(participante)}
+                      aria-label={`Convocar ${participante.nome}`}
+                    />
+                  </label>
                 </td>
-                <td>{participante.nome}</td>
-                <td>{participante.rota}</td>
-                <td>
+                <td data-label="Nome">{participante.nome}</td>
+                <td data-label="Rota">{participante.rota}</td>
+                <td data-label="Grupo">
                   {nomeDoGrupo(participante.grupoId)}
-                  {selo && <span className="selo selo-parcial" style={{ marginLeft: '0.4rem' }}>{selo}</span>}
+                  {selo && <span className="selo selo-parcial">{selo}</span>}
                 </td>
-                <td><span className={convocado?.pago ? 'selo selo-pago' : 'selo selo-nao-pago'}>{convocado?.pago ? 'Sim' : 'Não'}</span></td>
+                <td data-label="Pago"><span className={convocado?.pago ? 'selo selo-pago' : 'selo selo-nao-pago'}>{convocado?.pago ? 'Sim' : 'Não'}</span></td>
               </tr>
             );
           })}

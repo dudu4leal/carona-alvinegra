@@ -1,5 +1,6 @@
 import CabecalhoPagina from '../components/CabecalhoPagina';
 import TabelaRolavel from '../components/TabelaRolavel';
+import { useJogoDaUrl } from '../hooks/useJogoDaUrl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, apiErrorMessage, obterConvocados } from '../api/client';
 import type { Convocado, DesmarcarPagamento, Grupo, Jogo, Pagamento } from '../types';
@@ -15,6 +16,8 @@ export default function PagamentosPage() {
   const [carregando, setCarregando] = useState(true);
   const [processando, setProcessando] = useState(false);
   const sequencia = useRef(0);
+
+  useJogoDaUrl(jogos, jogoId, setJogoId);
 
   const carregarBase = useCallback(async () => {
     setCarregando(true);
@@ -176,11 +179,11 @@ export default function PagamentosPage() {
 
               return (
                 <tr key={convocado.participanteId}>
-                  <td>{convocado.nome}</td>
-                  <td>{convocado.rota}</td>
-                  <td>{nomeDoGrupo(convocado.grupoId)}</td>
-                  <td><span className={pago ? 'selo selo-pago' : 'selo selo-nao-pago'}>{pago ? 'Pago' : 'Não pago'}</span></td>
-                  <td>
+                  <td data-label="Participante">{convocado.nome}</td>
+                  <td data-label="Rota">{convocado.rota}</td>
+                  <td data-label="Grupo">{nomeDoGrupo(convocado.grupoId)}</td>
+                  <td data-label="Status"><span className={pago ? 'selo selo-pago' : 'selo selo-nao-pago'}>{pago ? 'Pago' : 'Não pago'}</span></td>
+                  <td className="td-acoes">
                     <div className="acoes">
                       {pago ? (
                         <button

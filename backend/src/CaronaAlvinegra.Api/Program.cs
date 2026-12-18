@@ -84,6 +84,8 @@ builder.Services.AddScoped<ExplicacaoAlocacaoService>();
 builder.Services.AddScoped<CopilotoService>();
 builder.Services.AddScoped<ICheckinEmbarqueRepository, CheckinEmbarqueRepository>();
 builder.Services.AddScoped<CheckinService>();
+builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddScoped<PainelService>();
 builder.Services.Configure<PrevisaoOptions>(builder.Configuration.GetSection("Previsao"));
 builder.Services.AddHttpClient<IPrevisorDemanda, PrevisorDemandaPythonClient>();
 builder.Services.AddScoped<PrevisaoDemandaService>();

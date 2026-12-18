@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './auth/AuthContext';
 import Layout from './components/Layout';
 import LoginPage from './pages/LoginPage';
+import InicioPage from './pages/InicioPage';
 import GruposPage from './pages/GruposPage';
 import GrupoFormPage from './pages/GrupoFormPage';
 import ParticipantesPage from './pages/ParticipantesPage';
@@ -38,7 +39,8 @@ export default function App() {
           </ProtectedRoute>
         }
       >
-        <Route path="/" element={<Navigate to="/grupos" replace />} />
+        <Route path="/" element={<Navigate to="/inicio" replace />} />
+        <Route path="/inicio" element={<InicioPage />} />
         <Route path="/grupos" element={<GruposPage />} />
         <Route path="/grupos/:id" element={<GrupoFormPage />} />
         <Route path="/participantes" element={<ParticipantesPage />} />

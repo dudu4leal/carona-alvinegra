@@ -175,12 +175,12 @@ export default function JogosPage() {
 
             {jogos.map((jogo) => (
               <tr key={jogo.id}>
-                <td><span className="selo selo-rota">{jogo.competicaoCodigo}</span></td>
-                <td>{jogo.adversarioNome}</td>
-                <td>{formatarData(jogo.data)}</td>
-                <td>{jogo.horarioSaida.slice(0, 5)}</td>
-                <td>{jogo.pontoEmbarque}</td>
-                <td>
+                <td data-label="Código"><span className="selo selo-rota">{jogo.competicaoCodigo}</span></td>
+                <td data-label="Adversário">{jogo.adversarioNome}</td>
+                <td data-label="Data">{formatarData(jogo.data)}</td>
+                <td data-label="Saída">{jogo.horarioSaida.slice(0, 5)}</td>
+                <td data-label="Embarque">{jogo.pontoEmbarque}</td>
+                <td className="td-acoes">
                   <div className="acoes">
                     <button
                       type="button"

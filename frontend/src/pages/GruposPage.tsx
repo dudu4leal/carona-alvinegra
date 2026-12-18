@@ -6,12 +6,19 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { api, apiErrorMessage } from '../api/client';
 import CabecalhoOrdenavel from '../components/CabecalhoOrdenavel';
+import SeletorOrdenacao from '../components/SeletorOrdenacao';
 import { compararPorNome, useOrdenacao } from '../hooks/useOrdenacao';
 import type { Grupo, GrupoRequest, Rota } from '../types';
 
 const ROTAS: Rota[] = ['Quitandinha', 'Bingen'];
 
 type CampoGrupo = 'nome' | 'rota' | 'participantes';
+
+const CAMPOS_ORDENACAO: { valor: CampoGrupo; label: string }[] = [
+  { valor: 'nome', label: 'Nome' },
+  { valor: 'rota', label: 'Rota' },
+  { valor: 'participantes', label: 'Participantes' },
+];
 
 export default function GruposPage() {
   const navigate = useNavigate();
@@ -131,63 +138,72 @@ export default function GruposPage() {
       {carregando ? (
         <p className="carregando">Carregando…</p>
       ) : (
-        <TabelaRolavel>
-          <thead>
-            <tr>
-              <CabecalhoOrdenavel
-                label="Nome"
-                campo="nome"
-                campoAtivo={campo}
-                direcao={direcao}
-                onOrdenar={ordenarPor}
-              />
-              <CabecalhoOrdenavel
-                label="Rota"
-                campo="rota"
-                campoAtivo={campo}
-                direcao={direcao}
-                onOrdenar={ordenarPor}
-              />
-              <CabecalhoOrdenavel
-                label="Participantes"
-                campo="participantes"
-                campoAtivo={campo}
-                direcao={direcao}
-                onOrdenar={ordenarPor}
-              />
-              <th>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ordenados.length === 0 && (
-              <tr>
-                <td colSpan={4} className="vazio">Nenhum grupo cadastrado.</td>
-              </tr>
-            )}
+        <>
+          <SeletorOrdenacao
+            campos={CAMPOS_ORDENACAO}
+            campoAtivo={campo}
+            direcao={direcao}
+            onOrdenar={ordenarPor}
+          />
 
-            {ordenados.map((grupo) => (
-              <tr key={grupo.id}>
-                <td>{grupo.nome}</td>
-                <td><span className="selo selo-rota">{grupo.rota}</span></td>
-                <td>{grupo.participantes.length}</td>
-                <td>
-                  <div className="acoes">
-                    <button type="button" onClick={() => navigate(`/grupos/${grupo.id}`)}>
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      className="perigo"
-                      onClick={() => void excluir(grupo)}
-                    >
-                      Excluir
-                    </button>
-                  </div>
-                </td>
+          <TabelaRolavel>
+            <thead>
+              <tr>
+                <CabecalhoOrdenavel
+                  label="Nome"
+                  campo="nome"
+                  campoAtivo={campo}
+                  direcao={direcao}
+                  onOrdenar={ordenarPor}
+                />
+                <CabecalhoOrdenavel
+                  label="Rota"
+                  campo="rota"
+                  campoAtivo={campo}
+                  direcao={direcao}
+                  onOrdenar={ordenarPor}
+                />
+                <CabecalhoOrdenavel
+                  label="Participantes"
+                  campo="participantes"
+                  campoAtivo={campo}
+                  direcao={direcao}
+                  onOrdenar={ordenarPor}
+                />
+                <th>Ações</th>
               </tr>
-            ))}
-          </tbody>
-        </TabelaRolavel>
+            </thead>
+            <tbody>
+              {ordenados.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="vazio">Nenhum grupo cadastrado.</td>
+                </tr>
+              )}
+
+              {ordenados.map((grupo) => (
+                <tr key={grupo.id}>
+                  <td data-label="Nome">{grupo.nome}</td>
+                  <td data-label="Rota"><span className="selo selo-rota">{grupo.rota}</span></td>
+                  <td data-label="Participantes">{grupo.participantes.length}</td>
+                  <td className="td-acoes">
+                    <div className="acoes">
+                      <button type="button" onClick={() => navigate(`/grupos/${grupo.id}`)}>
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="perigo"
+                        onClick={() => void excluir(grupo)}
+                      >
+                        Excluir
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </TabelaRolavel>
+        </>
       )}
     </section>
   );

@@ -155,7 +155,5 @@ public class AdversarioService
         new(
             adversario.Id,
             adversario.Nome,
-            adversario.Logo is null || adversario.LogoContentType is null
-                ? null
-                : $"data:{adversario.LogoContentType};base64,{Convert.ToBase64String(adversario.Logo)}");
+            LogoAdversario.DataUrl(adversario));
 }
