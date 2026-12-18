@@ -30,7 +30,7 @@ O TLS e os domínios `*.up.railway.app` são emitidos pelo Railway; o deploy é 
 - **Rede privada para o banco e o predictor:** `Previsao__BaseUrl=http://carona-predictor.railway.internal:8000`. O predictor **não** ganha domínio público. A connection string do banco usa **variáveis de referência**:
   `Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}`
   — o Npgsql não aceita a URI `DATABASE_URL` do Railway.
-- **SPA cross-origin, sem tocar no nginx:** o frontend já lê `VITE_API_URL` (`frontend/src/api/client.ts`) e o `frontend/Dockerfile` já declara `ARG VITE_API_URL=/` + `ENV` + `npm run build`. No Railway, as variáveis do serviço são repassadas ao build Docker como build args; basta setar `VITE_API_URL=https://<domínio público do carona-backend>` no serviço `carona-frontend` antes do build. O backend já aceita qualquer origem (`AddCors`/`AllowAnyOrigin`), inclusive preflight. **Nenhuma linha de `nginx.conf` muda.**
+- **SPA cross-origin + proxy `/api/` do nginx no backend público:** o frontend já lê `VITE_API_URL` (`frontend/src/api/client.ts`) e o `frontend/Dockerfile` já declara `ARG VITE_API_URL=/` + `ENV` + `npm run build`. No Railway, as variáveis do serviço são repassadas ao build Docker como build args; basta setar `VITE_API_URL=https://<domínio público do carona-backend>` no serviço `carona-frontend` antes do build. O backend já aceita qualquer origem (`AddCors`/`AllowAnyOrigin`), inclusive preflight. Como o hostname `backend` do Compose não resolve no Railway (o nginx resolve upstreams no boot e cairia), o `location /api/` do `frontend/nginx.conf` passa a apontar para o backend público: `proxy_pass https://carona-alvinegra-production.up.railway.app;`, `proxy_ssl_server_name on;`, `Host $proxy_host` e `X-Forwarded-Proto https`. O `location /api/` vira um caminho same-origin alternativo; o SPA continua usando o `VITE_API_URL`.
 - **Segredos apenas no painel:** `ConnectionStrings__DefaultConnection` (montada com referências), `Jwt__Key`, `SeedAdmin__Email`, `SeedAdmin__Password` e `Llm__*` não aparecem em nenhum arquivo rastreado.
 - **Detecção de mudanças por serviço (opcional):** Watch Paths no Railway (`backend/**`, `predictor/**`, `frontend/**`) evita rebuildar os três a cada push.
 
@@ -144,9 +144,9 @@ Sem alteração de schema, entidades ou contratos HTTP. Configurações novas: o
 ## File / Module Layout
 
 **Novos:** `backend/railway.json`, `predictor/railway.json`, `frontend/railway.json`, `deploy-railway.md`, `management/specs/260-deploy-railway/{requirements.md,design.md,task.md}`.
-**Modificados:** `predictor/Dockerfile` (CMD), `management/adr.md` (ADR-008), `management/vision.md` (V13), `management/roadmap.md` (linha 260 + grafo).
+**Modificados:** `predictor/Dockerfile` (CMD), `frontend/nginx.conf` (proxy `/api/` → backend público do Railway), `management/adr.md` (ADR-008), `management/vision.md` (V13), `management/roadmap.md` (linha 260 + grafo).
 **Removidos:** `render.yaml`, `deploy-render.md`, `management/specs/260-deploy-render-neon/` (artefatos do plano Render).
-**Não modificados:** todo `backend/**` (exceto `railway.json`), todo `frontend/**` (exceto `railway.json`), `docker-compose.yml`, `deploy.md`, `brainstorm.md`, `decisoes.md`.
+**Não modificados:** todo `backend/**` (exceto `railway.json`), todo `frontend/**` (exceto `railway.json` e `nginx.conf`), `docker-compose.yml`, `deploy.md`, `brainstorm.md`, `decisoes.md`.
 
 ## Testing Strategy
 
@@ -163,6 +163,7 @@ Sem testes de unidade novos (não há código de aplicação). Verificações de
 | 7 | Sem regressão de build | `dotnet build`, `dotnet test`, `npx tsc --noEmit`, `npm run build` | verdes |
 | 8 | `.env` não rastreado | `git ls-files \| grep -x ".env"` | vazio |
 | 9 | Rastreabilidade | `grep -n "ADR-008" management/adr.md`; `grep -n "deploy-railway\|V13" management/vision.md management/roadmap.md` | encontra tudo |
+| 10 | nginx sem `backend:8080` | `grep -n "backend:8080" frontend/nginx.conf` | vazio; `grep -n "proxy_ssl_server_name\|\$proxy_host" frontend/nginx.conf` encontra |
 
 **Validação ao vivo (manual, exige conta Railway — feita pelo dono com o `deploy-railway.md`):** criar projeto, Postgres, os 3 serviços, variáveis e domínios; rodar a seção 7 do runbook. É o que permite mover o spec de `implemented` para `audited`.
 
@@ -171,4 +172,4 @@ Sem testes de unidade novos (não há código de aplicação). Verificações de
 - **Migração:** nenhuma (sem schema novo). O backend aplica as migrations existentes no Postgres do Railway no primeiro startup.
 - **Rollback da aplicação:** histórico de Deployments do Railway (redeploy de um deployment anterior) ou `git revert` do commit deste spec.
 - **Rollback do banco:** Railway `Postgres` aceita backup/snapshot pelo painel (conferir disponibilidade no plano); `pg_dump` manual via conexão pública.
-- **Remoção total do PaaS:** excluir o projeto no Railway; o `docker-compose.yml` + `deploy.md` (VPS) continuam prontos para uso.
+- **Remoção total do PaaS:** excluir o projeto no Railway; o `docker-compose.yml` + `deploy.md` (VPS) continuam prontos para uso — **exceção:** reverter o `proxy_pass` do `frontend/nginx.conf` para `http://backend:8080` (1 linha, FR-005) antes de usar o Compose/VPS.

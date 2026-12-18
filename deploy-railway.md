@@ -79,7 +79,7 @@ Notas:
 | `carona-predictor` | **não** (rede privada) | 8000 (uvicorn) | — |
 | `Postgres` | **não** (rede privada; proxy público só se habilitar) | 5432 | — |
 
-O SPA fala com o backend **cross-origin** direto pela URL pública do backend (o CORS do backend já libera qualquer origem). O `nginx.conf` do frontend não foi alterado.
+O SPA fala com o backend **cross-origin** direto pela URL pública do backend (o CORS do backend já libera qualquer origem). **Atenção ao `frontend/nginx.conf`:** o bloco `location /api/` aponta para o backend público do Railway (`proxy_pass https://carona-alvinegra-production.up.railway.app;`, com `proxy_ssl_server_name on;`, `Host $proxy_host` e `X-Forwarded-Proto https`) — o hostname `backend:8080` do Compose não resolve no Railway e faria o nginx falhar no start (`host not found in upstream`). Se o domínio público do backend mudar, atualize essa linha no `frontend/nginx.conf`.
 
 ## 7. Verificação
 
@@ -150,6 +150,7 @@ curl -fsS <BACKEND_URL>/api/jogos -H "Authorization: Bearer <token>"
 | Endpoints de IA respondem `400 Serviço de IA não configurado.` | `Llm__*` vazios | esperado sem chaves; preencher se quiser IA |
 | Serviço do predictor reinicia por memória (OOM) | uso acima do limite do serviço | aumentar o limite de memória do serviço no Railway ou reduzir uso |
 | Frontend serve 404 em rotas do React Router | nginx com fallback alterado? | o `frontend/nginx.conf` já tem `try_files ... /index.html`; conferir se o build rodou com esse arquivo |
+| Frontend em crash loop: `host not found in upstream "backend"` | `nginx.conf` ainda aponta para o hostname do Compose | usar a versão do repo (`proxy_pass https://carona-alvinegra-production.up.railway.app;` + `proxy_ssl_server_name on;` + `Host $proxy_host`) e redeployar |
 
 ## 10. Custos e limites
 
@@ -162,7 +163,7 @@ curl -fsS <BACKEND_URL>/api/jogos -H "Authorization: Bearer <token>"
 
 ## 11. Plano B (VPS)
 
-O deploy em VPS (Spec 100, `deploy.md`) continua válido sem nenhuma alteração: `docker-compose.yml` + `deploy.md`. Use o VPS se quiser custo fixo (~R$ 35/mês) e controle total. O `predictor/Dockerfile` alterado neste spec mantém o comportamento antigo quando `PORT` não está definido (fallback `8000`).
+O deploy em VPS (Spec 100, `deploy.md`) continua válido sem nenhuma alteração: `docker-compose.yml` + `deploy.md`. Use o VPS se quiser custo fixo (~R$ 35/mês) e controle total. O `predictor/Dockerfile` alterado neste spec mantém o comportamento antigo quando `PORT` não está definido (fallback `8000`). **Exceção:** ao usar o Compose/VPS, reverta o `proxy_pass` do `frontend/nginx.conf` para `http://backend:8080` (é o hostname do Compose) e remova `proxy_ssl_server_name`/`Host $proxy_host`/`X-Forwarded-Proto https` — no VPS o nginx fala com o backend pela rede interna do Compose.
 
 ## Registro do smoke test
 

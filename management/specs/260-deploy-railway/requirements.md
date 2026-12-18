@@ -12,7 +12,7 @@ references: V13, ADR-008
 
 Coloca o sistema no ar para o Jones **sem VPS e sem operar servidor**: backend, frontend e predictor como serviços Docker no **Railway** (plano Hobby, pago por uso) e PostgreSQL gerenciado no próprio Railway (serviço `Postgres` com volume). A **rede privada** do Railway liga backend, predictor e banco; o **TLS e os domínios públicos** saem prontos do Railway; o deploy é um `git push` com configuração versionada (`railway.json` por serviço) e segredos somente no painel. O caminho VPS (`deploy.md`, Spec 100 / ADR-005) permanece como plano B, intocado.
 
-**Escopo:** três `railway.json` (novos), `deploy-railway.md` (novo), `predictor/Dockerfile` (1 linha: honrar `$PORT`), `management/adr.md` (ADR-008), `management/vision.md` (V13), `management/roadmap.md`. **Sem** alteração de código de aplicação, domínio, schema ou `docker-compose.yml`.
+**Escopo:** três `railway.json` (novos), `deploy-railway.md` (novo), `predictor/Dockerfile` (1 linha: honrar `$PORT`), `frontend/nginx.conf` (proxy `/api/` para o backend público do Railway), `management/adr.md` (ADR-008), `management/vision.md` (V13), `management/roadmap.md`. **Sem** alteração de código de aplicação, domínio, schema ou `docker-compose.yml`.
 
 ## Supersessions
 
@@ -56,11 +56,17 @@ Nenhuma. Este spec **complementa** o Spec 100 (deploy em VPS): `docker-compose.y
 - [ ] `deploy.md`, `docker-compose.yml`, `brainstorm.md` e `decisoes.md` permanecem **inalterados**.
 - [ ] Não existem artefatos do provedor anterior (`render.yaml`, `deploy-render.md`, `management/specs/260-deploy-render-neon/`).
 
+### FR-005: `frontend/nginx.conf` — proxy `/api/` para o backend público do Railway
+
+- [ ] Em `frontend/nginx.conf`, o bloco `location /api/` tem `proxy_pass https://carona-alvinegra-production.up.railway.app;` (sem `http://backend:8080`, que não resolve no Railway e faz o nginx falhar no start) e `proxy_ssl_server_name on;`.
+- [ ] O `Host` enviado ao upstream é `$proxy_host` (não `$host`) e o `X-Forwarded-Proto` é `https` — evita a borda do Railway rotear pelo host do frontend.
+- [ ] O restante do arquivo (SPA `try_files`, `manifest+json`, `/`) permanece igual.
+
 ## Non-Functional Requirements
 
 ### NFR-001: Sem mudança de aplicação
 
-- [ ] Nenhum arquivo em `backend/` (exceto o novo `backend/railway.json`) é alterado; nenhum em `frontend/` (exceto o novo `frontend/railway.json`); nenhuma migração, endpoint ou dependência novos.
+- [ ] Nenhum arquivo em `backend/` (exceto o novo `backend/railway.json`) é alterado; nenhum em `frontend/` (exceto o novo `frontend/railway.json` e o `frontend/nginx.conf` do FR-005); nenhuma migração, endpoint ou dependência novos.
 - [ ] `dotnet build` (0 erros/avisos), `dotnet test` (0 falhas), `npx tsc --noEmit` e `npm run build` continuam verdes.
 
 ### NFR-002: Segredos fora do repositório
@@ -72,13 +78,14 @@ Nenhuma. Este spec **complementa** o Spec 100 (deploy em VPS): `docker-compose.y
 
 - [ ] `docker-compose.yml` inalterado; o serviço `predictor` sem `PORT` continua ouvindo em 8000 e o `backend` segue em 8080.
 - [ ] Os `railway.json` não interferem no `docker compose` (o Compose ignora esses arquivos).
+- [ ] O plano B (VPS) exige reverter o `proxy_pass` do `frontend/nginx.conf` para `http://backend:8080` (1 linha, FR-005) — documentado no `deploy-railway.md` §11.
 
 ## Constraints
 
 - KISS: nenhuma mudança de código de aplicação; tudo é configuração (3 `railway.json` + 1 linha no Dockerfile do predictor).
 - Segredos só em `.env` local e no painel do Railway — nunca no repo.
 - O banco é o `Postgres` do Railway, no mesmo projeto (volume gerenciado pelo Railway), referenciado por variáveis `${{Postgres.PG*}}`.
-- O SPA fala com o backend **cross-origin** (`VITE_API_URL` no build; CORS já é `AllowAnyOrigin`) — o `nginx.conf` não é alterado.
+- O SPA fala com o backend **cross-origin** (`VITE_API_URL` no build; CORS já é `AllowAnyOrigin`); o `location /api/` do `nginx.conf` aponta para o backend público do Railway (`https://carona-alvinegra-production.up.railway.app`) porque o hostname `backend` do Compose não resolve no Railway (o nginx resolveria o upstream no start e cairia).
 - O predictor **não** tem domínio público (rede privada apenas): `Previsao__BaseUrl=http://carona-predictor.railway.internal:8000`.
 - Sem `depends_on`/healthcheck entre serviços no Railway: migrations rodam no startup do backend com retry; a previsão degrada graciosamente (`400`) se o predictor estiver fora.
 

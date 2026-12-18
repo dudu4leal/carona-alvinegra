@@ -78,7 +78,21 @@ Tasks MUST be executed sequentially in numerical order. Each task depends on the
 2. Rodar as verificações 1–9 da tabela do design.
 3. Confirmar `docker-compose.yml`, `deploy.md` intactos e `.env` não rastreado.
 **Validation:**
-- [ ] `git status --short` mostra apenas: `backend/railway.json`, `predictor/railway.json`, `frontend/railway.json`, `deploy-railway.md`, `predictor/Dockerfile`, `management/adr.md`, `management/vision.md`, `management/roadmap.md`, `management/specs/260-deploy-railway/`.
+- [ ] `git status --short` mostra apenas: `backend/railway.json`, `predictor/railway.json`, `frontend/railway.json`, `deploy-railway.md`, `predictor/Dockerfile`, `frontend/nginx.conf`, `management/adr.md`, `management/vision.md`, `management/roadmap.md`, `management/specs/260-deploy-railway/`.
 - [ ] `git diff --exit-code docker-compose.yml deploy.md` exit 0.
 - [ ] `git ls-files | grep -x ".env"` vazio.
+**Status:** [x] done
+
+### Task 6: `frontend/nginx.conf` — `/api/` no backend público do Railway
+
+**Objective:** Destravar o start do nginx no Railway (o hostname `backend` do Compose não resolve) e manter o caminho `/api/` funcional apontando para o backend público.
+**Requirements Covered:** FR-005
+**Design References:** "Architecture Decisions" (SPA cross-origin + proxy `/api/` do nginx no backend público)
+**Actions:**
+1. `frontend/nginx.conf`: `proxy_pass https://carona-alvinegra-production.up.railway.app;`, `proxy_ssl_server_name on;`, `Host $proxy_host`, `X-Forwarded-Proto https`.
+2. Sem outra alteração no arquivo.
+**Validation:**
+- [ ] `grep -n "backend:8080" frontend/nginx.conf` vazio.
+- [ ] `grep -n "proxy_ssl_server_name\|\$proxy_host" frontend/nginx.conf` encontra as linhas.
+- [ ] Restante do arquivo (`location /`, `try_files`, `manifest+json`) inalterado.
 **Status:** [x] done
