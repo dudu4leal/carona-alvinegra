@@ -128,7 +128,10 @@ já existia no banco ficou sem papel nenhum e ninguém conseguiu entrar (não h�
 **Solution:** o seed de startup se auto-repara (`UsuarioService.GarantirAdministradorAsync`): se
 **não existe nenhum Admin**, promove o usuário de `SeedAdmin:Email` (se configurado e existente) ou,
 na falta dele, o **único** usuário sem papel; se houver mais de um candidato, não adivinha e registra
-`Nenhum usuário com papel Admin: defina SeedAdmin__Email ...` no log.
+`Nenhum usuário com papel Admin: defina SeedAdmin__Email ...` no log. E, **havendo Admin, o seed não
+cria nem toca em usuário nenhum** (o `SeedAdmin__Email` só é conta de bootstrap de instalação nova) —
+senão, ao trocar as credenciais do admin pela tela/API, o próximo deploy recriaria a conta antiga
+com a senha antiga.
 
 **Takeaway:** toda mudança que passe a exigir dado de autorização (papéis, claims, vínculos) precisa
 de um caminho de reparo idempotente no startup para os registros criados antes dela — e de um log

@@ -31,19 +31,29 @@ public static class AdminSeeder
         var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
         var email = configuration["SeedAdmin:Email"];
         var password = configuration["SeedAdmin:Password"];
+        var identidade = scope.ServiceProvider.GetRequiredService<IUsuariosIdentity>();
 
-        if (!string.IsNullOrWhiteSpace(email) && !string.IsNullOrWhiteSpace(password))
-            await SemearAdminAsync(scope, logger, email, password);
-
-        // Repara instalações anteriores aos papéis (Spec 370): sem nenhum Admin, ninguém consegue entrar.
+        // 1. Repara instalações anteriores aos papéis (Spec 370): sem nenhum Admin, ninguém consegue entrar.
         var usuarios = scope.ServiceProvider.GetRequiredService<UsuarioService>();
         var promovido = await usuarios.GarantirAdministradorAsync(email);
 
         if (promovido is not null)
             logger.LogWarning("Papel Admin atribuído ao administrador legado {Email}.", promovido);
-        else if (await scope.ServiceProvider.GetRequiredService<IUsuariosIdentity>().ContarAdminsAsync() == 0)
+
+        // 2. Já existe Admin: o seed não mexe em mais nada — em especial, não recria a conta semeada
+        //    (evita um "admin fantasma" com a senha antiga depois que o operador troca as credenciais).
+        if (await identidade.ContarAdminsAsync() > 0)
+            return;
+
+        // 3. Instalação nova (nenhum usuário): cria a conta semeada com papel Admin.
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        {
             logger.LogError(
-                "Nenhum usuário com papel Admin: defina SeedAdmin__Email com o e-mail do administrador.");
+                "Nenhum usuário com papel Admin: defina SeedAdmin__Email e SeedAdmin__Password.");
+            return;
+        }
+
+        await SemearAdminAsync(scope, logger, email, password);
     }
 
     private static async Task SemearAdminAsync(
