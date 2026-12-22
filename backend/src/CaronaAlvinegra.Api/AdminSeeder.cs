@@ -1,4 +1,6 @@
 using CaronaAlvinegra.Application;
+using CaronaAlvinegra.Application.Interfaces;
+using CaronaAlvinegra.Application.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -30,9 +32,23 @@ public static class AdminSeeder
         var email = configuration["SeedAdmin:Email"];
         var password = configuration["SeedAdmin:Password"];
 
-        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
-            return;
+        if (!string.IsNullOrWhiteSpace(email) && !string.IsNullOrWhiteSpace(password))
+            await SemearAdminAsync(scope, logger, email, password);
 
+        // Repara instalações anteriores aos papéis (Spec 370): sem nenhum Admin, ninguém consegue entrar.
+        var usuarios = scope.ServiceProvider.GetRequiredService<UsuarioService>();
+        var promovido = await usuarios.GarantirAdministradorAsync(email);
+
+        if (promovido is not null)
+            logger.LogWarning("Papel Admin atribuído ao administrador legado {Email}.", promovido);
+        else if (await scope.ServiceProvider.GetRequiredService<IUsuariosIdentity>().ContarAdminsAsync() == 0)
+            logger.LogError(
+                "Nenhum usuário com papel Admin: defina SeedAdmin__Email com o e-mail do administrador.");
+    }
+
+    private static async Task SemearAdminAsync(
+        IServiceScope scope, ILogger logger, string email, string password)
+    {
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
         var user = await userManager.FindByEmailAsync(email);
 

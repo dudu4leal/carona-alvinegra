@@ -117,4 +117,24 @@ não pegam isso; só o E2E com PostgreSQL pegou.
 
 ---
 
+## L7: Introduzir papéis no Identity tranca o admin legado fora do sistema
+
+**Problem (Spec 370, produção):** antes do Spec 370 o back-office não tinha papéis — todo usuário
+logado era admin. Depois do deploy, `AuthController.Login` passou a exigir papel (`403 Usuário sem
+perfil de acesso.`) e o `AdminSeeder` só atribui `Admin` ao e-mail de `SeedAdmin:Email`. O admin que
+já existia no banco ficou sem papel nenhum e ninguém conseguiu entrar (não há tela para isso: o login
+é bloqueado antes de qualquer token).
+
+**Solution:** o seed de startup se auto-repara (`UsuarioService.GarantirAdministradorAsync`): se
+**não existe nenhum Admin**, promove o usuário de `SeedAdmin:Email` (se configurado e existente) ou,
+na falta dele, o **único** usuário sem papel; se houver mais de um candidato, não adivinha e registra
+`Nenhum usuário com papel Admin: defina SeedAdmin__Email ...` no log.
+
+**Takeaway:** toda mudança que passe a exigir dado de autorização (papéis, claims, vínculos) precisa
+de um caminho de reparo idempotente no startup para os registros criados antes dela — e de um log
+explícito do que foi reparado. Testar simulando o banco legado (apagar `AspNetUserRoles` e reiniciar),
+não só o fluxo de criação novo.
+
+---
+
 (Add more lessons as they are discovered during development.)

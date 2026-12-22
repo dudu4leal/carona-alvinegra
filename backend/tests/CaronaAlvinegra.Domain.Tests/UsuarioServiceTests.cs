@@ -260,4 +260,67 @@ public class UsuarioServiceTests
         Assert.Null(await cenario.Identity.ObterAsync("u2"));
         Assert.Empty(cenario.Responsaveis.Itens);
     }
+
+    [Fact]
+    public async Task GarantirAdministradorAsync_JaExisteAdmin_NaoAlteraNada()
+    {
+        var cenario = new Cenario();
+        cenario.Identity.Semear("u1", "jones@teste.local", Papeis.Admin);
+        cenario.Identity.Semear("u2", "legado@teste.local");
+
+        var promovido = await cenario.Service.GarantirAdministradorAsync("jones@teste.local");
+
+        Assert.Null(promovido);
+        Assert.Empty(cenario.Identity.PapeisDe("u2"));
+    }
+
+    [Fact]
+    public async Task GarantirAdministradorAsync_SemAdmin_PromoveOEmailSemeado()
+    {
+        var cenario = new Cenario();
+        cenario.Identity.Semear("u1", "legado@teste.local");
+        cenario.Identity.Semear("u2", "outro@teste.local");
+
+        var promovido = await cenario.Service.GarantirAdministradorAsync("LEGADO@TESTE.LOCAL");
+
+        Assert.Equal("legado@teste.local", promovido);
+        Assert.Contains(Papeis.Admin, cenario.Identity.PapeisDe("u1"));
+        Assert.Empty(cenario.Identity.PapeisDe("u2"));
+    }
+
+    [Fact]
+    public async Task GarantirAdministradorAsync_SemAdminESemEmailSemeado_PromoveOUnicoSemPapel()
+    {
+        var cenario = new Cenario();
+        cenario.Identity.Semear("u1", "admin@teste.local");
+        cenario.Identity.Semear("u2", "responsavel@teste.local", Papeis.Responsavel);
+
+        var promovido = await cenario.Service.GarantirAdministradorAsync(null);
+
+        Assert.Equal("admin@teste.local", promovido);
+        Assert.Contains(Papeis.Admin, cenario.Identity.PapeisDe("u1"));
+        Assert.Equal(new[] { Papeis.Responsavel }, cenario.Identity.PapeisDe("u2").ToArray());
+    }
+
+    [Fact]
+    public async Task GarantirAdministradorAsync_SemAdminEVariosSemPapel_NaoPromoveNinguem()
+    {
+        var cenario = new Cenario();
+        cenario.Identity.Semear("u1", "a@teste.local");
+        cenario.Identity.Semear("u2", "b@teste.local");
+
+        var promovido = await cenario.Service.GarantirAdministradorAsync("naoexiste@teste.local");
+
+        Assert.Null(promovido);
+        Assert.Empty(cenario.Identity.PapeisDe("u1"));
+        Assert.Empty(cenario.Identity.PapeisDe("u2"));
+    }
+
+    [Fact]
+    public async Task GarantirAdministradorAsync_SemUsuarios_NaoFazNada()
+    {
+        var cenario = new Cenario();
+
+        Assert.Null(await cenario.Service.GarantirAdministradorAsync("jones@teste.local"));
+    }
 }

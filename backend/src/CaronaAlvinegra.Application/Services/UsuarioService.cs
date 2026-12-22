@@ -117,6 +117,34 @@ public class UsuarioService
             request.Perfil == Papeis.Responsavel ? participante!.Nome : null);
     }
 
+    /// <summary>
+    /// Repara instalações anteriores aos papéis (Spec 370): se não existe nenhum Admin, promove o
+    /// usuário do e-mail semeado ou, na falta dele, o único usuário sem papel.
+    /// Devolve o e-mail promovido (ou null quando nada foi feito).
+    /// </summary>
+    public async Task<string?> GarantirAdministradorAsync(string? emailSemeado)
+    {
+        if (await _identity.ContarAdminsAsync() > 0)
+            return null;
+
+        var usuarios = await _identity.ListarAsync();
+        var semente = (emailSemeado ?? string.Empty).Trim();
+        var alvo = semente.Length == 0
+            ? null
+            : usuarios.FirstOrDefault(u =>
+                string.Equals(u.Email, semente, StringComparison.OrdinalIgnoreCase));
+
+        alvo ??= usuarios.Count(u => u.Papeis.Count == 0) == 1
+            ? usuarios.First(u => u.Papeis.Count == 0)
+            : null;
+
+        if (alvo is null)
+            return null;
+
+        await _identity.AdicionarPapelAsync(alvo.Id, Papeis.Admin);
+        return alvo.Email;
+    }
+
     public async Task<bool> ExcluirAsync(string usuarioId, string usuarioAtualId)
     {
         var usuario = await _identity.ObterAsync(usuarioId);
