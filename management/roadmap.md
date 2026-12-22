@@ -59,7 +59,7 @@
 | 360 | finalizar-jogo-premiacao | audited | V23 |
 | 370 | login-responsavel-van | audited | V24 |
 | 380 | financas | audited | V25 |
-| 390 | credito-participante | implemented | V26 |
+| 390 | credito-participante | audited | V26 |
 
 > Backlog ainda **não especificado** (ideias de produto, IA e melhorias): `management/ideias-futuras/ideias.md`.
 

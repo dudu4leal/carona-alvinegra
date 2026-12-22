@@ -185,7 +185,7 @@ public class CreditoService
     private async Task<bool> EhResponsavelIsentoAsync(Guid jogoId, Guid participanteId) =>
         (await _alocacoes.GetByJogoAsync(jogoId))
             .SelectMany(a => a.Vans)
-            .Any(v => v.ResponsavelId == participanteId && v.ParticipanteIds.Contains(participanteId));
+            .Any(v => v.ResponsavelId == participanteId && v.ResponsavelNaVan);
 
     private async Task<Dictionary<Guid, string>> NomesDosJogosAsync() =>
         (await _jogos.GetAllAsync()).ToDictionary(j => j.Id, j => $"{j.Competicao.Codigo} x {j.Adversario.Nome}");

@@ -325,4 +325,31 @@ public class AlocacaoResponsavelTests
 
         Assert.Equal("Jogo finalizado. Não é possível alterar.", ex.Message);
     }
+
+    [Fact]
+    public void ResponsavelNaVan_SoQuandoOResponsavelEstaNaVan()
+    {
+        var responsavel = Guid.NewGuid();
+        var outro = Guid.NewGuid();
+        var comResponsavel = new VanAlocada("Motorista", responsavel, new[] { responsavel, outro });
+        var semResponsavel = new VanAlocada("Motorista", Guid.Empty, new[] { outro });
+        var responsavelFora = new VanAlocada("Motorista", responsavel, new[] { outro });
+
+        Assert.True(comResponsavel.ResponsavelNaVan);
+        Assert.False(semResponsavel.ResponsavelNaVan);
+        Assert.False(responsavelFora.ResponsavelNaVan);
+    }
+
+    [Fact]
+    public void ResponsavelNaVan_ViraFalseQuandoOResponsavelSaiDaVan()
+    {
+        var responsavel = Guid.NewGuid();
+        var outro = Guid.NewGuid();
+        var van = new VanAlocada("Motorista", responsavel, new[] { responsavel, outro });
+
+        van.RemoverParticipantes(new[] { responsavel });
+
+        Assert.False(van.ResponsavelNaVan);
+        Assert.Equal(Guid.Empty, van.ResponsavelId);
+    }
 }

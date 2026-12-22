@@ -363,7 +363,7 @@ public class FinancasService
         // Responsável da van é isento (Spec 380/DA-003): só quando ainda está na van.
         var isentos = alocacoes
             .SelectMany(a => a.Vans)
-            .Where(v => v.ResponsavelId != Guid.Empty && v.ParticipanteIds.Contains(v.ResponsavelId))
+            .Where(v => v.ResponsavelNaVan)
             .Select(v => v.ResponsavelId)
             .ToHashSet();
 

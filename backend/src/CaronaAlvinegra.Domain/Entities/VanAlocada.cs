@@ -12,6 +12,12 @@ public class VanAlocada
     public IReadOnlyList<Guid> ParticipanteIds => _participanteIds.AsReadOnly();
     public int Ocupacao => _participanteIds.Count;
 
+    /// <summary>
+    /// Responsável é isento (Spec 380/DA-003) só enquanto está na própria van; sai ao remover o
+    /// participante. Regra única usada pelo financeiro e pelo uso de crédito (Spec 390).
+    /// </summary>
+    public bool ResponsavelNaVan => ResponsavelId != Guid.Empty && _participanteIds.Contains(ResponsavelId);
+
     private VanAlocada() { }
 
     public VanAlocada(string motorista, Guid responsavelId, IReadOnlyList<Guid> participanteIds)

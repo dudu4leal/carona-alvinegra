@@ -669,7 +669,7 @@ public class CreditoService
     private async Task<bool> EhResponsavelIsentoAsync(Guid jogoId, Guid participanteId) =>
         (await _alocacoes.GetByJogoAsync(jogoId))
             .SelectMany(a => a.Vans)
-            .Any(v => v.ResponsavelId == participanteId && v.ParticipanteIds.Contains(participanteId));
+            .Any(v => v.ResponsavelId == participanteId && v.ResponsavelNaVan);
 
     private async Task<Dictionary<Guid, string>> NomesDosJogosAsync() =>
         (await _jogos.GetAllAsync()).ToDictionary(j => j.Id, j => $"{j.Competicao.Codigo} x {j.Adversario.Nome}");
@@ -806,7 +806,12 @@ private static CalculoJogo Calcular(
         .Select(p => p.ParticipanteId)
         .ToHashSet();
 
-    var isentos = /* mesma regra do Spec 380 */;
+    // Mesma regra do Spec 380, agora numa única propriedade de domínio (`VanAlocada.ResponsavelNaVan`):
+    var isentos = alocacoes
+        .SelectMany(a => a.Vans)
+        .Where(v => v.ResponsavelNaVan)
+        .Select(v => v.ResponsavelId)
+        .ToHashSet();
 
     var pagantesComReceita = pagosDinheiro.Count(id => !isentos.Contains(id));
     var receita = valorParticipante * pagantesComReceita;
