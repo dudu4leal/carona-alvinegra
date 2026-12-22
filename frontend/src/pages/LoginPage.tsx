@@ -7,7 +7,7 @@ import { useAuth } from '../auth/AuthContext';
 import Icone from '../components/Icone';
 
 export default function LoginPage() {
-  const { token, login } = useAuth();
+  const { token, perfil, login } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -15,7 +15,7 @@ export default function LoginPage() {
   const [enviando, setEnviando] = useState(false);
 
   if (token) {
-    return <Navigate to="/inicio" replace />;
+    return <Navigate to={perfil === 'Responsavel' ? '/dia-do-jogo' : '/inicio'} replace />;
   }
 
   async function entrar(event: FormEvent) {
@@ -24,8 +24,8 @@ export default function LoginPage() {
     setErro('');
 
     try {
-      await login(email, senha);
-      navigate('/inicio', { replace: true });
+      const perfilEntrou = await login(email, senha);
+      navigate(perfilEntrou === 'Responsavel' ? '/dia-do-jogo' : '/inicio', { replace: true });
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         setErro('E-mail ou senha inválidos.');
@@ -45,7 +45,7 @@ export default function LoginPage() {
             <Icone nome="estrela" tamanho={26} />
           </span>
           <h1>Carona Alvinegra</h1>
-          <p className="subtitulo">Acesso do organizador</p>
+          <p className="subtitulo">Acesso ao sistema</p>
         </div>
 
         <label>

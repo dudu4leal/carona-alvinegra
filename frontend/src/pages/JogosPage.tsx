@@ -311,6 +311,12 @@ export default function JogosPage() {
                       <button type="button" onClick={() => navigate(`/jogos/${jogo.id}/vans`)}>
                         Ver vans
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/jogos/${jogo.id}/financas`)}
+                      >
+                        Financeiro
+                      </button>
 
                       {jogo.finalizado ? (
                         <span className="selo selo-finalizado">Finalizado</span>

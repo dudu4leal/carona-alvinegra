@@ -16,6 +16,7 @@ import {
   moverParticipantes,
   removerSpin,
   removerVan,
+  usarCredito,
 } from '../api/client';
 import type { Alocacao, CopilotoAcao, HistoricoChatItem, Participante, Rota } from '../types';
 
@@ -207,6 +208,10 @@ export default function ChatBiriba({ jogoId, alocacoes, participantes, onRecarre
       return `Desmarcar pagamento de ${nomes}.`;
     }
 
+    if (acao.tipo === 'usarCredito') {
+      return `Usar crédito de ${nomes}.`;
+    }
+
     let destino = 'veículo';
 
     if (acao.destino === 'Fora') {
@@ -391,6 +396,10 @@ export default function ChatBiriba({ jogoId, alocacoes, participantes, onRecarre
         } else if (acao.tipo === 'desmarcarPagamento') {
           for (const participanteId of acao.participanteIds ?? []) {
             await desmarcarPago(alvo, participanteId);
+          }
+        } else if (acao.tipo === 'usarCredito') {
+          for (const participanteId of acao.participanteIds ?? []) {
+            await usarCredito(alvo, participanteId);
           }
         }
       }

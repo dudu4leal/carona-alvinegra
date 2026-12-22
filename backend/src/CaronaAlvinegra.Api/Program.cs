@@ -1,7 +1,10 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 using CaronaAlvinegra.Api;
 using CaronaAlvinegra.Api.Middleware;
+using CaronaAlvinegra.Application;
 using CaronaAlvinegra.Application.Interfaces;
 using CaronaAlvinegra.Application.Options;
 using CaronaAlvinegra.Application.Services;
@@ -11,6 +14,7 @@ using CaronaAlvinegra.Infrastructure.Pdf;
 using CaronaAlvinegra.Infrastructure.Repositories;
 using CaronaAlvinegra.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -38,8 +42,10 @@ builder.Services.AddIdentityCore<IdentityUser>(options =>
         options.Password.RequiredLength = 6;
         options.Password.RequireNonAlphanumeric = false;
         options.Password.RequireUppercase = false;
+        options.Password.RequireLowercase = false;
         options.Password.RequireDigit = false;
     })
+    .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
 
 var jwtKey = builder.Configuration["Jwt:Key"]
@@ -47,18 +53,47 @@ var jwtKey = builder.Configuration["Jwt:Key"]
         "Jwt:Key não configurada. Defina Jwt:Key (appsettings.Development.json) ou a variável de ambiente Jwt__Key.");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options => options.TokenValidationParameters = new TokenValidationParameters
+    .AddJwtBearer(options =>
     {
-        ValidateIssuer = true,
-        ValidateAudience = true,
-        ValidateLifetime = true,
-        ValidateIssuerSigningKey = true,
-        ValidIssuer = builder.Configuration["Jwt:Issuer"],
-        ValidAudience = builder.Configuration["Jwt:Audience"],
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = builder.Configuration["Jwt:Issuer"],
+            ValidAudience = builder.Configuration["Jwt:Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var usuarioId = context.Principal?.FindFirstValue(JwtRegisteredClaimNames.Sub);
+                var users = context.HttpContext.RequestServices
+                    .GetRequiredService<UserManager<IdentityUser>>();
+
+                if (string.IsNullOrWhiteSpace(usuarioId) ||
+                    await users.FindByIdAsync(usuarioId) is null)
+                {
+                    context.Fail("Usuário não existe mais.");
+                }
+            }
+        };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.DefaultPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .RequireRole(Papeis.Admin)
+        .Build();
+});
 builder.Services.AddScoped<JwtTokenService>();
+builder.Services.AddScoped<IResponsavelVanRepository, ResponsavelVanRepository>();
+builder.Services.AddScoped<IUsuariosIdentity, IdentityUsuarios>();
+builder.Services.AddScoped<UsuarioService>();
+builder.Services.AddScoped<ResponsavelVanService>();
 builder.Services.AddScoped<IGrupoRepository, GrupoRepository>();
 builder.Services.AddScoped<IParticipanteRepository, ParticipanteRepository>();
 builder.Services.AddScoped<GrupoService>();
@@ -83,6 +118,12 @@ builder.Services.AddScoped<ListaOficialService>();
 builder.Services.AddScoped<PreListaService>();
 builder.Services.AddScoped<IVansPdfRenderer, QuestPdfVansRenderer>();
 builder.Services.AddScoped<VansPdfService>();
+builder.Services.AddScoped<IParametroFinanceiroRepository, ParametroFinanceiroRepository>();
+builder.Services.AddScoped<ICustoJogoRepository, CustoJogoRepository>();
+builder.Services.AddScoped<FinancasService>();
+builder.Services.AddScoped<ICreditoParticipanteRepository, CreditoParticipanteRepository>();
+builder.Services.AddScoped<CancelamentoService>();
+builder.Services.AddScoped<CreditoService>();
 builder.Services.Configure<LlmOptions>(builder.Configuration.GetSection("Llm"));
 builder.Services.AddHttpClient<ILlmProvider, OpenAiCompativelLlmProvider>();
 builder.Services.AddScoped<Pseudonimizador>();
@@ -135,6 +176,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapGet("/health", () => Results.Ok("Healthy"));
-app.MapControllers().RequireAuthorization();
+// Sem RequireAuthorization() global: a política padrão (Admin) já vale para cada [Authorize];
+// [Authorize(Roles = ...)] e [AllowAnonymous] precisam sobrepor a política padrão.
+app.MapControllers();
 
 app.Run();

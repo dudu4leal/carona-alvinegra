@@ -16,6 +16,9 @@ public class Jogo
     public string PontoEmbarque { get; private set; } = string.Empty;
     public bool Finalizado { get; private set; }
     public DateTime? FinalizadoEm { get; private set; }
+    public decimal? ValorParticipante { get; private set; }
+    public decimal? ValorVan { get; private set; }
+    public decimal? ValorSpin { get; private set; }
 
     private Jogo() { }
 
@@ -25,7 +28,10 @@ public class Jogo
         Estadio estadio,
         DateTime data,
         TimeOnly horarioSaida,
-        string pontoEmbarque)
+        string pontoEmbarque,
+        decimal? valorParticipante = null,
+        decimal? valorVan = null,
+        decimal? valorSpin = null)
     {
         Id = Guid.NewGuid();
         Competicao = competicao;
@@ -37,6 +43,23 @@ public class Jogo
         Data = data;
         HorarioSaida = horarioSaida;
         PontoEmbarque = ValidarPontoEmbarque(pontoEmbarque);
+        AplicarValoresFinanceiros(valorParticipante, valorVan, valorSpin);
+    }
+
+    /// <summary>Snapshot da criação: os três valores juntos (ou nenhum, em jogo legado).</summary>
+    private void AplicarValoresFinanceiros(decimal? valorParticipante, decimal? valorVan, decimal? valorSpin)
+    {
+        if (valorParticipante is null && valorVan is null && valorSpin is null)
+            return;
+
+        if (valorParticipante is null || valorVan is null || valorSpin is null)
+            throw new DomainException("Valores financeiros do jogo devem ser informados por completo.");
+
+        var (vp, vv, vs) = ParametroFinanceiro.Validar(valorParticipante.Value, valorVan.Value, valorSpin.Value);
+
+        ValorParticipante = vp;
+        ValorVan = vv;
+        ValorSpin = vs;
     }
 
     public void Atualizar(

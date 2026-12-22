@@ -1,6 +1,6 @@
 ---
 name: finalizar-jogo-premiacao
-status: verified
+status: audited
 references: V23
 ---
 

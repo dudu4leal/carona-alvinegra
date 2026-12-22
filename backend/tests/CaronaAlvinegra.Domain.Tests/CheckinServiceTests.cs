@@ -18,9 +18,14 @@ public class CheckinServiceTests
         var participantes = new FakeParticipanteRepository();
         var checkins = new FakeCheckinEmbarqueRepository();
         var convocacoes = new FakeParticipanteJogoRepository();
+        var responsavelVan = new ResponsavelVanService(
+            new FakeResponsavelVanRepository(),
+            jogos,
+            new FakeAlocacaoRepository(),
+            participantes);
 
         return (
-            new CheckinService(checkins, jogos, participantes, convocacoes),
+            new CheckinService(checkins, jogos, participantes, convocacoes, responsavelVan),
             jogos,
             participantes,
             checkins,
@@ -294,5 +299,193 @@ public class CheckinServiceTests
 
         Assert.NotNull(resultado);
         Assert.True(Assert.Single(resultado!).EmbarcouIda);
+    }
+
+    private static (
+        CheckinService Service,
+        FakeJogoRepository Jogos,
+        FakeParticipanteRepository Participantes,
+        FakeCheckinEmbarqueRepository Checkins,
+        FakeParticipanteJogoRepository Convocacoes,
+        FakeResponsavelVanRepository Responsaveis,
+        FakeAlocacaoRepository Alocacoes) CriarServicoComResponsavel()
+    {
+        var jogos = new FakeJogoRepository();
+        var participantes = new FakeParticipanteRepository();
+        var checkins = new FakeCheckinEmbarqueRepository();
+        var convocacoes = new FakeParticipanteJogoRepository();
+        var responsaveis = new FakeResponsavelVanRepository();
+        var alocacoes = new FakeAlocacaoRepository();
+        var responsavelVan = new ResponsavelVanService(responsaveis, jogos, alocacoes, participantes);
+
+        return (
+            new CheckinService(checkins, jogos, participantes, convocacoes, responsavelVan),
+            jogos,
+            participantes,
+            checkins,
+            convocacoes,
+            responsaveis,
+            alocacoes);
+    }
+
+    private static void AlocarVan(
+        FakeAlocacaoRepository alocacoes, Jogo jogo, Guid responsavelId, params Guid[] participanteIds)
+    {
+        var alocacao = new Alocacao(jogo.Id, Rota.Quitandinha);
+        alocacao.AdicionarVan(new VanAlocada("Motorista", responsavelId, participanteIds));
+        alocacoes.Itens.Add(alocacao);
+    }
+
+    [Fact]
+    public async Task ListarDoResponsavelAsync_RetornaSoCheckinsDaVanDoResponsavel()
+    {
+        var (service, jogos, participantes, checkins, _, responsaveis, alocacoes) = CriarServicoComResponsavel();
+        var jogo = CriarJogo(jogos);
+        var responsavel = CriarParticipante(participantes, "Jones");
+        var membro = CriarParticipante(participantes, "Ana");
+        var fora = CriarParticipante(participantes, "Bruno");
+        responsaveis.Itens.Add(new ResponsavelVan("u1", responsavel.Id));
+        AlocarVan(alocacoes, jogo, responsavel.Id, responsavel.Id, membro.Id);
+        checkins.Checkins.Add(new CheckinEmbarque(responsavel.Id, jogo.Id, DateTime.UtcNow));
+        checkins.Checkins.Add(new CheckinEmbarque(fora.Id, jogo.Id, DateTime.UtcNow));
+
+        var resultado = await service.ListarDoResponsavelAsync(jogo.Id, "u1");
+
+        Assert.NotNull(resultado);
+        Assert.Equal(new[] { responsavel.Id }, resultado!.Select(c => c.ParticipanteId));
+    }
+
+    [Fact]
+    public async Task ListarDoResponsavelAsync_JogoInexistenteOuNaoResponsavel_RetornaNull()
+    {
+        var (service, jogos, participantes, _, _, responsaveis, alocacoes) = CriarServicoComResponsavel();
+        var jogo = CriarJogo(jogos);
+        var responsavel = CriarParticipante(participantes);
+        responsaveis.Itens.Add(new ResponsavelVan("u1", responsavel.Id));
+        AlocarVan(alocacoes, jogo, responsavel.Id, responsavel.Id);
+
+        Assert.Null(await service.ListarDoResponsavelAsync(Guid.NewGuid(), "u1"));
+        Assert.Null(await service.ListarDoResponsavelAsync(jogo.Id, "u-sem-vinculo"));
+    }
+
+    [Fact]
+    public async Task MarcarEmbarqueDoResponsavelAsync_ParticipanteDaVan_Marca()
+    {
+        var (service, jogos, participantes, checkins, convocacoes, responsaveis, alocacoes) =
+            CriarServicoComResponsavel();
+        var jogo = CriarJogo(jogos);
+        var responsavel = CriarParticipante(participantes, "Jones");
+        var membro = CriarParticipante(participantes, "Ana");
+        responsaveis.Itens.Add(new ResponsavelVan("u1", responsavel.Id));
+        AlocarVan(alocacoes, jogo, responsavel.Id, responsavel.Id, membro.Id);
+        Convocar(convocacoes, jogo, membro);
+
+        var resultado = await service.MarcarEmbarqueDoResponsavelAsync(
+            jogo.Id, "u1", membro.Id, SentidoEmbarque.Ida);
+
+        Assert.NotNull(resultado);
+        Assert.True(resultado!.EmbarcouIda);
+        Assert.Single(checkins.Checkins);
+    }
+
+    [Fact]
+    public async Task MarcarEmbarqueDoResponsavelAsync_ParticipanteForaDaVan_Lanca()
+    {
+        var (service, jogos, participantes, checkins, convocacoes, responsaveis, alocacoes) =
+            CriarServicoComResponsavel();
+        var jogo = CriarJogo(jogos);
+        var responsavel = CriarParticipante(participantes, "Jones");
+        var fora = CriarParticipante(participantes, "Bruno");
+        responsaveis.Itens.Add(new ResponsavelVan("u1", responsavel.Id));
+        AlocarVan(alocacoes, jogo, responsavel.Id, responsavel.Id);
+        Convocar(convocacoes, jogo, fora);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.MarcarEmbarqueDoResponsavelAsync(jogo.Id, "u1", fora.Id, SentidoEmbarque.Ida));
+
+        Assert.Equal("Participante não está na sua van.", ex.Message);
+        Assert.Empty(checkins.Checkins);
+    }
+
+    [Fact]
+    public async Task MarcarEmbarqueDoResponsavelAsync_JogoInexistente_RetornaNull()
+    {
+        var (service, _, participantes, _, _, responsaveis, _) = CriarServicoComResponsavel();
+        var responsavel = CriarParticipante(participantes);
+        responsaveis.Itens.Add(new ResponsavelVan("u1", responsavel.Id));
+
+        Assert.Null(await service.MarcarEmbarqueDoResponsavelAsync(
+            Guid.NewGuid(), "u1", responsavel.Id, SentidoEmbarque.Ida));
+    }
+
+    [Fact]
+    public async Task MarcarEmbarqueDoResponsavelAsync_JogoFinalizado_Lanca()
+    {
+        var (service, jogos, participantes, checkins, convocacoes, responsaveis, alocacoes) =
+            CriarServicoComResponsavel();
+        var jogo = CriarJogo(jogos);
+        var responsavel = CriarParticipante(participantes, "Jones");
+        var membro = CriarParticipante(participantes, "Ana");
+        responsaveis.Itens.Add(new ResponsavelVan("u1", responsavel.Id));
+        AlocarVan(alocacoes, jogo, responsavel.Id, responsavel.Id, membro.Id);
+        Convocar(convocacoes, jogo, membro);
+        JogoDeTeste.Finalizar(jogo);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.MarcarEmbarqueDoResponsavelAsync(jogo.Id, "u1", membro.Id, SentidoEmbarque.Ida));
+
+        Assert.Equal("Jogo finalizado. Não é possível alterar.", ex.Message);
+        Assert.Empty(checkins.Checkins);
+    }
+
+    [Fact]
+    public async Task DesmarcarEmbarqueDoResponsavelAsync_ParticipanteDaVan_Desmarca()
+    {
+        var (service, jogos, participantes, checkins, _, responsaveis, alocacoes) = CriarServicoComResponsavel();
+        var jogo = CriarJogo(jogos);
+        var responsavel = CriarParticipante(participantes, "Jones");
+        var membro = CriarParticipante(participantes, "Ana");
+        responsaveis.Itens.Add(new ResponsavelVan("u1", responsavel.Id));
+        AlocarVan(alocacoes, jogo, responsavel.Id, responsavel.Id, membro.Id);
+        checkins.Checkins.Add(new CheckinEmbarque(membro.Id, jogo.Id, DateTime.UtcNow));
+
+        var resultado = await service.DesmarcarEmbarqueDoResponsavelAsync(
+            jogo.Id, "u1", membro.Id, SentidoEmbarque.Ida);
+
+        Assert.NotNull(resultado);
+        Assert.False(resultado!.EmbarcouIda);
+    }
+
+    [Fact]
+    public async Task DesmarcarEmbarqueDoResponsavelAsync_ParticipanteForaDaVan_Lanca()
+    {
+        var (service, jogos, participantes, _, _, responsaveis, alocacoes) = CriarServicoComResponsavel();
+        var jogo = CriarJogo(jogos);
+        var responsavel = CriarParticipante(participantes, "Jones");
+        var fora = CriarParticipante(participantes, "Bruno");
+        responsaveis.Itens.Add(new ResponsavelVan("u1", responsavel.Id));
+        AlocarVan(alocacoes, jogo, responsavel.Id, responsavel.Id);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.DesmarcarEmbarqueDoResponsavelAsync(jogo.Id, "u1", fora.Id, SentidoEmbarque.Volta));
+
+        Assert.Equal("Participante não está na sua van.", ex.Message);
+    }
+
+    [Fact]
+    public async Task MarcarEDesmarcarDoResponsavelAsync_NaoResponsavel_RetornaNull()
+    {
+        var (service, jogos, participantes, _, _, _, alocacoes) = CriarServicoComResponsavel();
+        var jogo = CriarJogo(jogos);
+        var responsavel = CriarParticipante(participantes, "Jones");
+        var membro = CriarParticipante(participantes, "Ana");
+        AlocarVan(alocacoes, jogo, responsavel.Id, responsavel.Id, membro.Id);
+
+        Assert.Null(await service.MarcarEmbarqueDoResponsavelAsync(
+            jogo.Id, "u-sem-vinculo", membro.Id, SentidoEmbarque.Ida));
+        Assert.Null(await service.DesmarcarEmbarqueDoResponsavelAsync(
+            jogo.Id, "u-sem-vinculo", membro.Id, SentidoEmbarque.Ida));
+        Assert.Null(await service.DesmarcarEmbarqueDoResponsavelAsync(
+            Guid.NewGuid(), "u-sem-vinculo", membro.Id, SentidoEmbarque.Volta));
     }
 }

@@ -3,11 +3,21 @@ import TabelaRolavel from '../components/TabelaRolavel';
 import CabecalhoOrdenavel from '../components/CabecalhoOrdenavel';
 import SeletorOrdenacao from '../components/SeletorOrdenacao';
 import CampoBusca from '../components/CampoBusca';
+import ModalCancelarParticipacao from '../components/ModalCancelarParticipacao';
+import type { ParticipanteParaCancelar } from '../components/ModalCancelarParticipacao';
 import { useJogoDaUrl } from '../hooks/useJogoDaUrl';
 import { useBusca } from '../hooks/useBusca';
 import { compararPorNome, useOrdenacao } from '../hooks/useOrdenacao';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, apiErrorMessage, desmarcarPagamentos, marcarPagamentos, obterConvocados } from '../api/client';
+import {
+  api,
+  apiErrorMessage,
+  cancelarParticipacao,
+  desmarcarPagamentos,
+  marcarPagamentos,
+  obterConvocados,
+  usarCredito,
+} from '../api/client';
 import { plural } from '../lib/plural';
 import type { Convocado, DesmarcarPagamento, Grupo, Jogo, Pagamento } from '../types';
 
@@ -30,6 +40,7 @@ export default function PagamentosPage() {
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [processando, setProcessando] = useState(false);
+  const [paraCancelar, setParaCancelar] = useState<ParticipanteParaCancelar | null>(null);
   const sequencia = useRef(0);
 
   useJogoDaUrl(jogos, jogoId, setJogoId);
@@ -106,6 +117,52 @@ export default function PagamentosPage() {
 
   function pagoDe(convocado: Convocado): boolean {
     return pagamentoDe(convocado.participanteId)?.pago ?? convocado.pago;
+  }
+
+  function pagoComCreditoDe(convocado: Convocado): boolean {
+    return pagamentoDe(convocado.participanteId)?.pagoComCredito ?? convocado.pagoComCredito;
+  }
+
+  async function usarCreditoNaLinha(participanteId: string) {
+    const atual = ++sequencia.current;
+    setProcessando(true);
+
+    try {
+      const resultado = await usarCredito(jogoId, participanteId);
+
+      if (atual === sequencia.current) {
+        setErro('');
+        await carregarJogo(jogoId);
+        setAviso(`Crédito usado. Restam ${resultado.creditosDisponiveis} crédito(s).`);
+      }
+    } catch (error) {
+      if (atual === sequencia.current) {
+        setErro(apiErrorMessage(error));
+      }
+    } finally {
+      setProcessando(false);
+    }
+  }
+
+  async function confirmarCancelamento(credito: boolean) {
+    if (!paraCancelar) {
+      return;
+    }
+
+    setAviso('');
+    setProcessando(true);
+
+    try {
+      const resultado = await cancelarParticipacao(jogoId, paraCancelar.id, credito);
+      setErro('');
+      setParaCancelar(null);
+      await carregarJogo(jogoId);
+      setAviso(resultado.creditoGerado ? 'Crédito gerado.' : 'Participação cancelada.');
+    } catch (error) {
+      setErro(apiErrorMessage(error));
+    } finally {
+      setProcessando(false);
+    }
   }
 
   async function marcar(participanteId: string) {
@@ -311,16 +368,30 @@ export default function PagamentosPage() {
               )}
 
               {ordenados.map((convocado) => {
-                const pago = pagamentoDe(convocado.participanteId)?.pago ?? convocado.pago;
+                const pago = pagoDe(convocado);
+                const pagoComCredito = pagoComCreditoDe(convocado);
 
                 return (
                   <tr key={convocado.participanteId}>
                     <td data-label="Participante">{convocado.nome}</td>
                     <td data-label="Rota">{convocado.rota}</td>
                     <td data-label="Grupo">{nomeDoGrupo(convocado.grupoId)}</td>
-                    <td data-label="Status"><span className={pago ? 'selo selo-pago' : 'selo selo-nao-pago'}>{pago ? 'Pago' : 'Não pago'}</span></td>
+                    <td data-label="Status">
+                      <span className={pago ? 'selo selo-pago' : 'selo selo-nao-pago'}>
+                        {pagoComCredito ? 'Pago (crédito)' : pago ? 'Pago' : 'Não pago'}
+                      </span>
+                    </td>
                     <td className="td-acoes">
                       <div className="acoes">
+                        {!pago && convocado.creditosDisponiveis > 0 && (
+                          <button
+                            type="button"
+                            disabled={processando || finalizado}
+                            onClick={() => void usarCreditoNaLinha(convocado.participanteId)}
+                          >
+                            Usar crédito
+                          </button>
+                        )}
                         {pago ? (
                           <button
                             type="button"
@@ -338,6 +409,19 @@ export default function PagamentosPage() {
                             Marcar pago
                           </button>
                         )}
+                        <button
+                          type="button"
+                          disabled={processando || finalizado}
+                          onClick={() =>
+                            setParaCancelar({
+                              id: convocado.participanteId,
+                              nome: convocado.nome,
+                              pago,
+                            })
+                          }
+                        >
+                          Cancelar
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -347,6 +431,13 @@ export default function PagamentosPage() {
           </TabelaRolavel>
         </>
       )}
+
+      <ModalCancelarParticipacao
+        jogoId={jogoId || null}
+        participante={paraCancelar}
+        onFechar={() => setParaCancelar(null)}
+        onConfirmar={(credito) => void confirmarCancelamento(credito)}
+      />
     </section>
   );
 }

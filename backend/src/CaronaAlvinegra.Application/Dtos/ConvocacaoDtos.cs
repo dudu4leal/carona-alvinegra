@@ -7,7 +7,9 @@ public record ConvocadoResponse(
     string Nome,
     Rota Rota,
     Guid? GrupoId,
-    bool Pago);
+    bool Pago,
+    int CreditosDisponiveis,
+    bool PagoComCredito);
 
 public record ConvocarParticipantesRequest(List<Guid> ParticipanteIds);
 public record RemoverParticipantesRequest(List<Guid> ParticipanteIds);

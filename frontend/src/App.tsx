@@ -23,6 +23,9 @@ import CompeticaoFormPage from './pages/CompeticaoFormPage';
 import EstadiosPage from './pages/EstadiosPage';
 import EstadioFormPage from './pages/EstadioFormPage';
 import PremiacaoPage from './pages/PremiacaoPage';
+import UsuariosPage from './pages/UsuariosPage';
+import FinancasPage from './pages/FinancasPage';
+import JogoFinancasPage from './pages/JogoFinancasPage';
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { token } = useAuth();
@@ -31,6 +34,27 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
+  const { perfil } = useAuth();
+
+  if (perfil === 'Responsavel') {
+    return (
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+
+        <Route
+          element={
+            <ProtectedRoute>
+              <Layout />
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/dia-do-jogo" element={<DiaDoJogoPage />} />
+          <Route path="*" element={<Navigate to="/dia-do-jogo" replace />} />
+        </Route>
+      </Routes>
+    );
+  }
+
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
@@ -52,6 +76,7 @@ export default function App() {
         <Route path="/jogos/:id" element={<JogoFormPage />} />
         <Route path="/jogos/:id/participantes" element={<JogoParticipantesPage />} />
         <Route path="/jogos/:id/vans" element={<JogoVansPage />} />
+        <Route path="/jogos/:id/financas" element={<JogoFinancasPage />} />
         <Route path="/pagamentos" element={<PagamentosPage />} />
         <Route path="/alocacao" element={<AlocacaoPage />} />
         <Route path="/lista" element={<ListaPage />} />
@@ -63,6 +88,8 @@ export default function App() {
         <Route path="/estadios" element={<EstadiosPage />} />
         <Route path="/estadios/:id" element={<EstadioFormPage />} />
         <Route path="/premiacao" element={<PremiacaoPage />} />
+        <Route path="/financas" element={<FinancasPage />} />
+        <Route path="/usuarios" element={<UsuariosPage />} />
         <Route path="/cadastros/*" element={<Navigate to="/adversarios" replace />} />
       </Route>
 

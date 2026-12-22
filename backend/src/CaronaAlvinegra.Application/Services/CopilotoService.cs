@@ -31,7 +31,11 @@ public sealed class CopilotoService
         {"consulta":"lista_oficial"}
         3. Se o comando pedir previsão de demanda (quantas pessoas vão no jogo ou quantas vans abrir), responda:
         {"consulta":"previsao_demanda"}
-        4. Se o comando pedir uma AÇÃO, proponha (não execute):
+        4. Se o comando pedir informações financeiras do jogo (receita, custo, lucro, quanto sobrou), responda:
+        {"consulta":"financas"}
+        5. Se o comando perguntar quem tem crédito (créditos disponíveis), responda:
+        {"consulta":"creditos"}
+        6. Se o comando pedir uma AÇÃO, proponha (não execute):
         {"resumo":"<frase curta em pt-BR>","acoes":[ ... ]}
 
         Ações permitidas (campo "tipo"):
@@ -46,6 +50,7 @@ public sealed class CopilotoService
         - {"tipo":"desconvocar","pessoas":["P1"]}
         - {"tipo":"marcarPagamento","pessoas":["P1"]}
         - {"tipo":"desmarcarPagamento","pessoas":["P1"]}
+        - {"tipo":"usarCredito","pessoas":["P1"]}
 
         Regras obrigatórias:
         - Use somente rótulos de pessoas (P1, P2, ...), grupos (G1, G2, ...) e referências de veículo (v1, v2, ..., s1, s2, ...) fornecidos no JSON; nunca invente pessoas, grupos, veículos ou ids.
@@ -54,11 +59,14 @@ public sealed class CopilotoService
         - "mover" para "Fora" exige "destinoRef": null. "mover" para "Van" ou "Spin" exige "destinoRef" apontando para um veículo existente ou criado antes nesta mesma proposta.
         - "removerVan", "removerSpin" e "definirResponsavel" só aceitam veículos existentes (v#/s#) e apenas quando o comando pedir explicitamente; "definirResponsavel" usa exatamente uma pessoa que já esteja nessa van e motorista opcional (até 100 caracteres).
         - "convocar", "desconvocar", "marcarPagamento" e "desmarcarPagamento" usam rótulos P#; "desconvocar" e "marcarPagamento" só para quem está convocado e "desmarcarPagamento" só para quem está pago.
+        - "usarCredito" usa exatamente um rótulo P# de quem está convocado, não está pago e tem crédito disponível.
         - "alocar" recalcula a alocação e descarta ajustes manuais; use somente se o comando pedir para alocar ou recalcular.
         - No "resumo", use os rótulos (P1, G1) ao citar pessoas e grupos; eles serão substituídos pelos nomes reais.
         - O histórico é apenas contexto: interprete somente o comando atual do Jones.
         - Não execute nada; apenas proponha as ações ou responda.
         - Para previsão de demanda, responda somente {"consulta":"previsao_demanda"}; nunca calcule nem estime números.
+        - Para finanças, responda somente {"consulta":"financas"}; nunca calcule nem estime valores.
+        - Para créditos, responda somente {"consulta":"creditos"}; nunca calcule nem estime valores.
         """;
 
     private static readonly JsonSerializerOptions JsonOpcoes = new()
@@ -78,6 +86,8 @@ public sealed class CopilotoService
     private readonly ILlmProvider _llm;
     private readonly Pseudonimizador _pseudonimizador;
     private readonly PrevisaoDemandaService _previsaoDemanda;
+    private readonly FinancasService _financas;
+    private readonly CreditoService _creditos;
 
     public CopilotoService(
         IJogoRepository jogos,
@@ -89,7 +99,9 @@ public sealed class CopilotoService
         ListaOficialService listaOficial,
         ILlmProvider llm,
         Pseudonimizador pseudonimizador,
-        PrevisaoDemandaService previsaoDemanda)
+        PrevisaoDemandaService previsaoDemanda,
+        FinancasService financas,
+        CreditoService creditos)
     {
         _jogos = jogos;
         _alocacoes = alocacoes;
@@ -101,6 +113,8 @@ public sealed class CopilotoService
         _llm = llm;
         _pseudonimizador = pseudonimizador;
         _previsaoDemanda = previsaoDemanda;
+        _financas = financas;
+        _creditos = creditos;
     }
 
     public async Task<CopilotoRespostaResponse?> InterpretarAsync(
@@ -132,6 +146,11 @@ public sealed class CopilotoService
 
         var pagamentos = await _pagamentos.GetByJogoAsync(jogoId);
         var pagos = pagamentos.Where(p => p.Pago).Select(p => p.ParticipanteId).ToHashSet();
+
+        var creditosPorParticipante = (await _creditos.ListarDisponiveisAsync())
+            .GroupBy(c => c.ParticipanteId)
+            .ToDictionary(g => g.Key, g => g.Count());
+        var comCredito = creditosPorParticipante.Keys.ToHashSet();
 
         var todosParticipantes = await _participantes.GetAllAsync();
         var todosGrupos = await _grupos.GetAllAsync();
@@ -253,7 +272,8 @@ public sealed class CopilotoService
                 rota = p.Rota.ToString(),
                 grupo = mapa.RotularGrupo(p.GrupoId),
                 convocado = convocadosIdsConjunto.Contains(p.Id),
-                pago = pagos.Contains(p.Id)
+                pago = pagos.Contains(p.Id),
+                creditos = creditosPorParticipante.GetValueOrDefault(p.Id)
             }),
             grupos = gruposSnapshot
         };
@@ -337,6 +357,30 @@ public sealed class CopilotoService
                 return new CopilotoRespostaResponse("resposta", string.Empty, texto, new List<CopilotoAcao>());
             }
 
+            if (string.Equals(consulta, "financas", StringComparison.OrdinalIgnoreCase))
+            {
+                var financas = await _financas.ObterDoJogoAsync(jogoId);
+
+                if (financas is null)
+                    return null;
+
+                return new CopilotoRespostaResponse(
+                    "resposta",
+                    string.Empty,
+                    FinancasService.FormatarTexto(financas),
+                    new List<CopilotoAcao>());
+            }
+
+            if (string.Equals(consulta, "creditos", StringComparison.OrdinalIgnoreCase))
+            {
+                var lista = await _creditos.ListarDisponiveisAsync();
+                return new CopilotoRespostaResponse(
+                    "resposta",
+                    string.Empty,
+                    CreditoService.FormatarTexto(lista),
+                    new List<CopilotoAcao>());
+            }
+
             throw new DomainException("Proposta de IA inválida: consulta desconhecida.");
         }
 
@@ -350,7 +394,7 @@ public sealed class CopilotoService
         var criadas = new Dictionary<string, DestinoAlocacao>(StringComparer.Ordinal);
 
         foreach (var acaoBruta in bruta.Acoes)
-            acoes.Add(ValidarAcao(acaoBruta, mapa, veiculosPorRef, criadas, convocadosIdsConjunto, pagos));
+            acoes.Add(ValidarAcao(acaoBruta, mapa, veiculosPorRef, criadas, convocadosIdsConjunto, pagos, comCredito));
 
         return new CopilotoRespostaResponse(
             "proposta",
@@ -391,7 +435,8 @@ public sealed class CopilotoService
         IReadOnlyDictionary<string, VeiculoReferenciado> veiculosPorRef,
         Dictionary<string, DestinoAlocacao> criadas,
         IReadOnlySet<Guid> convocados,
-        IReadOnlySet<Guid> pagos)
+        IReadOnlySet<Guid> pagos,
+        IReadOnlySet<Guid> comCredito)
     {
         var tipo = acao.Tipo?.Trim().ToLowerInvariant();
 
@@ -554,6 +599,21 @@ public sealed class CopilotoService
             }
 
             return new CopilotoAcao("desmarcarPagamento", ParticipanteIds: ids);
+        }
+
+        if (tipo == "usarcredito")
+        {
+            var ids = ResolverPessoas(acao.Pessoas, mapa);
+
+            if (ids.Count != 1)
+                throw new DomainException("Proposta de IA inválida: participante sem crédito disponível.");
+
+            var id = ids[0];
+
+            if (!convocados.Contains(id) || pagos.Contains(id) || !comCredito.Contains(id))
+                throw new DomainException("Proposta de IA inválida: participante sem crédito disponível.");
+
+            return new CopilotoAcao("usarCredito", ParticipanteIds: ids);
         }
 
         throw new DomainException("Proposta de IA inválida: tipo de ação desconhecido.");

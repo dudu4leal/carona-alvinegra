@@ -1939,3 +1939,89 @@ th[aria-sort='descending'] .ordenar {
 .modal-topo{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
 .modal .lista{max-height:52vh;overflow:auto}
 .modal .acoes{justify-content:flex-end}
+
+/* ---------- Acessos: seletor de participante ---------- */
+.campo-seletor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  flex: 1 1 100%;
+}
+
+.campo-seletor-rotulo {
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.seletor-linha {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 38px;
+  padding: 0.3rem 0.35rem 0.3rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--raio-p);
+  background: var(--surface);
+}
+
+.seletor-nome {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.seletor-nome.vazio-nome {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.campo-seletor .vazio {
+  margin: 0;
+}
+
+.escolher-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.escolher-lista button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  text-align: left;
+  padding: 0.45rem 0.6rem;
+  font-weight: 500;
+}
+
+.escolher-lista button.ativo {
+  background: var(--realce);
+  border-color: var(--ink);
+}
+
+.escolher-lista .selo {
+  flex: 0 0 auto;
+}
+
+.modal .formulario {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}

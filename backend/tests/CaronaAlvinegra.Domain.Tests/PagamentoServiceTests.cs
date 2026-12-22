@@ -132,7 +132,8 @@ public class PagamentoServiceTests
         FakePagamentoRepository Pagamentos,
         FakeJogoRepository Jogos,
         FakeParticipanteRepository Participantes,
-        FakeParticipanteJogoRepository Convocacoes) CriarServico(bool convocado = true)
+        FakeParticipanteJogoRepository Convocacoes) CriarServico(
+        bool convocado = true, FakeCreditoParticipanteRepository? creditos = null)
     {
         var pagamentos = new FakePagamentoRepository();
         var jogos = new FakeJogoRepository();
@@ -140,7 +141,13 @@ public class PagamentoServiceTests
         var convocacoes = new FakeParticipanteJogoRepository { Convocado = convocado };
 
         return (
-            new PagamentoService(pagamentos, jogos, participantes, convocacoes, new RelogioFixo(InstantePago)),
+            new PagamentoService(
+                pagamentos,
+                jogos,
+                participantes,
+                convocacoes,
+                creditos ?? new FakeCreditoParticipanteRepository(),
+                new RelogioFixo(InstantePago)),
             pagamentos,
             jogos,
             participantes,
@@ -529,5 +536,102 @@ public class PagamentoServiceTests
         var resultado = await service.ListarPorJogoAsync(jogo.Id);
 
         Assert.Single(resultado);
+    }
+
+    [Fact]
+    public async Task DesmarcarPagoAsync_PagamentoComCredito_LiberaOCredito()
+    {
+        var creditos = new FakeCreditoParticipanteRepository();
+        var (service, pagamentos, jogos, participantes, _) = CriarServico(creditos: creditos);
+        var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
+        var participante = CriarParticipante(participantes);
+        var pagamento = new Pagamento(participante.Id, jogo.Id);
+        pagamento.MarcarPagoComCredito(InstantePago);
+        pagamentos.Pagamentos.Add(pagamento);
+        var credito = new CreditoParticipante(participante.Id, Guid.NewGuid(), InstantePago);
+        credito.Usar(jogo.Id);
+        creditos.Itens.Add(credito);
+
+        var resultado = await service.DesmarcarPagoAsync(jogo.Id, participante.Id);
+
+        Assert.NotNull(resultado);
+        Assert.True(resultado!.ReembolsoDevido);
+        Assert.False(pagamento.Pago);
+        Assert.Equal(OrigemPagamento.Dinheiro, pagamento.Origem);
+        Assert.True(credito.Disponivel);
+        Assert.Null(credito.JogoUsoId);
+    }
+
+    [Fact]
+    public async Task DesmarcarPagoAsync_PagamentoEmDinheiro_NaoTocaEmCreditos()
+    {
+        var creditos = new FakeCreditoParticipanteRepository();
+        var (service, pagamentos, jogos, participantes, _) = CriarServico(creditos: creditos);
+        var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
+        var outroJogo = CriarJogo(jogos, DateTime.Now.AddDays(14));
+        var participante = CriarParticipante(participantes);
+        var pagamento = new Pagamento(participante.Id, jogo.Id);
+        pagamento.MarcarPago(InstantePago);
+        pagamentos.Pagamentos.Add(pagamento);
+        var credito = new CreditoParticipante(participante.Id, Guid.NewGuid(), InstantePago);
+        credito.Usar(outroJogo.Id);
+        creditos.Itens.Add(credito);
+
+        await service.DesmarcarPagoAsync(jogo.Id, participante.Id);
+
+        Assert.False(credito.Disponivel);
+        Assert.Equal(outroJogo.Id, credito.JogoUsoId);
+    }
+
+    [Fact]
+    public async Task DesmarcarPagoVariosAsync_ComCredito_LiberaOsCreditos()
+    {
+        var creditos = new FakeCreditoParticipanteRepository();
+        var (service, pagamentos, jogos, participantes, _) = CriarServico(creditos: creditos);
+        var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
+        var p1 = CriarParticipante(participantes);
+        var p2 = CriarParticipante(participantes);
+
+        var pag1 = new Pagamento(p1.Id, jogo.Id);
+        pag1.MarcarPagoComCredito(InstantePago);
+        pagamentos.Pagamentos.Add(pag1);
+        var pag2 = new Pagamento(p2.Id, jogo.Id);
+        pag2.MarcarPagoComCredito(InstantePago);
+        pagamentos.Pagamentos.Add(pag2);
+
+        var c1 = new CreditoParticipante(p1.Id, Guid.NewGuid(), InstantePago);
+        c1.Usar(jogo.Id);
+        creditos.Itens.Add(c1);
+        var c2 = new CreditoParticipante(p2.Id, Guid.NewGuid(), InstantePago);
+        c2.Usar(jogo.Id);
+        creditos.Itens.Add(c2);
+
+        var resultado = await service.DesmarcarPagoVariosAsync(jogo.Id, new List<Guid> { p1.Id, p2.Id });
+
+        Assert.NotNull(resultado);
+        Assert.Equal(2, resultado!.Desmarcados);
+        Assert.True(c1.Disponivel);
+        Assert.True(c2.Disponivel);
+    }
+
+    [Fact]
+    public async Task ListarPorJogoAsync_TrazPagoComCredito()
+    {
+        var (service, pagamentos, jogos, participantes, _) = CriarServico();
+        var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
+        var pDinheiro = CriarParticipante(participantes);
+        var pCredito = CriarParticipante(participantes);
+
+        var pagDinheiro = new Pagamento(pDinheiro.Id, jogo.Id);
+        pagDinheiro.MarcarPago(InstantePago);
+        pagamentos.Pagamentos.Add(pagDinheiro);
+        var pagCredito = new Pagamento(pCredito.Id, jogo.Id);
+        pagCredito.MarcarPagoComCredito(InstantePago);
+        pagamentos.Pagamentos.Add(pagCredito);
+
+        var lista = await service.ListarPorJogoAsync(jogo.Id);
+
+        Assert.False(lista.Single(x => x.ParticipanteId == pDinheiro.Id).PagoComCredito);
+        Assert.True(lista.Single(x => x.ParticipanteId == pCredito.Id).PagoComCredito);
     }
 }

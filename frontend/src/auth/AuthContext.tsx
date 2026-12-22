@@ -1,19 +1,30 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { api, clearToken, getToken, setToken } from '../api/client';
+import { api, clearToken, getPerfil, getToken, getUsuarioId, salvarSessao } from '../api/client';
 import { sincronizarFila } from '../pwa/filaCheckins';
-import type { LoginResponse } from '../types';
+import type { LoginResponse, Perfil } from '../types';
 
 interface AuthContextValue {
   token: string | null;
-  login: (email: string, senha: string) => Promise<void>;
+  perfil: Perfil | null;
+  usuarioId: string | null;
+  login: (email: string, senha: string) => Promise<Perfil>;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setTokenState] = useState<string | null>(() => getToken());
+  const [token, setTokenState] = useState<string | null>(() => {
+    if (getToken() && !getPerfil()) {
+      clearToken();
+      return null;
+    }
+
+    return getToken();
+  });
+  const [perfil, setPerfil] = useState<Perfil | null>(() => getPerfil() as Perfil | null);
+  const [usuarioId, setUsuarioId] = useState<string | null>(() => getUsuarioId());
 
   const login = useCallback(async (email: string, senha: string) => {
     const { data } = await api.post<LoginResponse>('/api/auth/login', {
@@ -21,19 +32,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password: senha,
     });
 
-    setToken(data.token);
+    salvarSessao(data.token, data.perfil, data.usuarioId);
     setTokenState(data.token);
+    setPerfil(data.perfil);
+    setUsuarioId(data.usuarioId);
     void sincronizarFila();
+    return data.perfil;
   }, []);
 
   const logout = useCallback(() => {
     clearToken();
     setTokenState(null);
+    setPerfil(null);
+    setUsuarioId(null);
   }, []);
 
   const value = useMemo(
-    () => ({ token, login, logout }),
-    [token, login, logout],
+    () => ({ token, perfil, usuarioId, login, logout }),
+    [token, perfil, usuarioId, login, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

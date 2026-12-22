@@ -15,6 +15,9 @@ public class JogoConfiguration : IEntityTypeConfiguration<Jogo>
         builder.Property(j => j.PontoEmbarque).HasMaxLength(200).IsRequired();
         builder.Property(j => j.Finalizado).IsRequired();
         builder.Property(j => j.FinalizadoEm);
+        builder.Property(j => j.ValorParticipante).HasPrecision(10, 2);
+        builder.Property(j => j.ValorVan).HasPrecision(10, 2);
+        builder.Property(j => j.ValorSpin).HasPrecision(10, 2);
 
         builder.HasOne(j => j.Competicao)
             .WithMany()

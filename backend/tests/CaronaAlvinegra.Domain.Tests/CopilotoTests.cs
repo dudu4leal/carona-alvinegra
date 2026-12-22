@@ -1,3 +1,4 @@
+using System.Globalization;
 using CaronaAlvinegra.Application.Dtos;
 using CaronaAlvinegra.Domain.Entities;
 using CaronaAlvinegra.Domain.Enums;
@@ -464,6 +465,66 @@ public class CopilotoTests
         Assert.Equal("Proposta de IA inválida: consulta desconhecida.", ex.Message);
     }
 
+    [Fact]
+    public async Task ConsultaFinancas_SemVeiculos_TextoDeterministico()
+    {
+        var (ia, jogo, _) = CriarCenario();
+        ia.Llm.Resposta = """{"consulta":"financas"}""";
+        var data = jogo.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+
+        var resultado = await ia.Copiloto.InterpretarAsync(jogo.Id, "como está o financeiro?");
+
+        Assert.NotNull(resultado);
+        Assert.Equal("resposta", resultado!.Tipo);
+        Assert.Equal(string.Empty, resultado.Resumo);
+        Assert.Empty(resultado.Acoes);
+        Assert.Equal(
+            $"Financeiro — BR-26 — Botafogo x Vasco ({data})\n" +
+            "Receita: R$ 65,00 — 1 pagante × R$ 65,00\n" +
+            "Custo fixo: R$ 0,00 — 0 vans × R$ 800,00 + 0 spins × R$ 460,00\n" +
+            "Custos variáveis: R$ 0,00 — 0 lançamentos\n" +
+            "Lucro do jogo: R$ 65,00 — margem 100,0%\n" +
+            "Veículos: nenhum veículo alocado.\n" +
+            "Não alocados: R$ 65,00 de pagantes fora de veículo.",
+            resultado.Texto);
+        Assert.Contains("financas", Assert.Single(ia.Llm.Chamadas).Sistema);
+    }
+
+    [Fact]
+    public async Task ConsultaFinancas_ComVan_TextoDeterministico()
+    {
+        var ia = new CenarioIa();
+        var jogo = ia.Base.CriarJogo();
+        var grupo = ia.Base.CriarGrupo(3, Rota.Quitandinha);
+        ia.Base.Pagar(jogo, grupo);
+
+        var responsavel = grupo.Participantes.First();
+        var alocacao = new Alocacao(jogo.Id, Rota.Quitandinha);
+        alocacao.AdicionarVan(new VanAlocada(
+            "Motorista",
+            responsavel.Id,
+            grupo.Participantes.Select(p => p.Id).ToList()));
+        ia.Base.Alocacoes.Itens.Add(alocacao);
+
+        ia.Llm.Resposta = """{"consulta":"financas"}""";
+        var data = jogo.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+
+        var resultado = await ia.Copiloto.InterpretarAsync(jogo.Id, "qual o lucro do jogo?");
+
+        Assert.NotNull(resultado);
+        Assert.Equal("resposta", resultado!.Tipo);
+        Assert.Empty(resultado.Acoes);
+        Assert.Equal(
+            $"Financeiro — BR-26 — Botafogo x Vasco ({data})\n" +
+            "Receita: R$ 130,00 — 2 pagantes × R$ 65,00 (1 responsável isento)\n" +
+            "Custo fixo: R$ 800,00 — 1 van × R$ 800,00 + 0 spins × R$ 460,00\n" +
+            "Custos variáveis: R$ 0,00 — 0 lançamentos\n" +
+            "Lucro do jogo: -R$ 670,00 — margem -515,4%\n" +
+            "Veículos:\n" +
+            $"- Van 1 (Quitandinha) — 3 pessoas, responsável {responsavel.Nome}, 2 pagantes — receita R$ 130,00, custo R$ 800,00, lucro -R$ 670,00",
+            resultado.Texto);
+    }
+
     [Theory]
     [InlineData("{\"resposta\":\"x\",\"acoes\":[{\"tipo\":\"alocar\"}]}")]
     [InlineData("{\"consulta\":\"lista_oficial\",\"acoes\":[{\"tipo\":\"alocar\"}]}")]
@@ -767,5 +828,85 @@ public class CopilotoTests
             () => ia.Copiloto.InterpretarAsync(jogo.Id, "cria van e define responsável"));
 
         Assert.Equal("Proposta de IA inválida: veículo desconhecido.", ex.Message);
+    }
+
+    // ---------- créditos (Spec 390) ----------
+
+    [Fact]
+    public async Task ConsultaCreditos_SemCreditos_RetornaTextoFixo()
+    {
+        var (ia, jogo, _) = CriarCenario();
+        ia.Llm.Resposta = """{"consulta":"creditos"}""";
+
+        var resultado = await ia.Copiloto.InterpretarAsync(jogo.Id, "quem tem crédito?");
+
+        Assert.NotNull(resultado);
+        Assert.Equal("resposta", resultado!.Tipo);
+        Assert.Equal("Nenhum crédito disponível.", resultado.Texto);
+        Assert.Empty(resultado.Acoes);
+        Assert.Contains("creditos", Assert.Single(ia.Llm.Chamadas).Sistema);
+    }
+
+    [Fact]
+    public async Task ConsultaCreditos_ComCredito_TextoDeterministico()
+    {
+        var (ia, jogo, grupo) = CriarCenario();
+        var participante = grupo.Participantes.First();
+        var criadoEm = new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc);
+        ia.Base.Creditos.Itens.Add(new CreditoParticipante(participante.Id, jogo.Id, criadoEm));
+        ia.Llm.Resposta = """{"consulta":"creditos"}""";
+
+        var resultado = await ia.Copiloto.InterpretarAsync(jogo.Id, "quem tem crédito?");
+
+        Assert.NotNull(resultado);
+        Assert.Equal("resposta", resultado!.Tipo);
+        Assert.Empty(resultado.Acoes);
+        Assert.Equal(
+            $"Créditos — 1 disponível:\n- {participante.Nome}: BR-26 x Vasco (20/12/2026)",
+            resultado.Texto);
+    }
+
+    [Fact]
+    public async Task InterpretarAsync_UsarCredito_Valido_RetornaProposta()
+    {
+        var (ia, jogo, grupo) = CriarCenarioSemPagamento();
+        var participante = grupo.Participantes.First();
+        ia.Base.Creditos.Itens.Add(new CreditoParticipante(
+            participante.Id, Guid.NewGuid(), new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc)));
+        ia.Llm.Resposta = """{"resumo":"Usar crédito de P1.","acoes":[{"tipo":"usarCredito","pessoas":["P1"]}]}""";
+
+        var resultado = await ia.Copiloto.InterpretarAsync(jogo.Id, "usa o crédito do P1");
+
+        Assert.NotNull(resultado);
+        Assert.Equal("proposta", resultado!.Tipo);
+        var acao = Assert.Single(resultado.Acoes);
+        Assert.Equal("usarCredito", acao.Tipo);
+        Assert.Equal(new[] { participante.Id }, acao.ParticipanteIds);
+    }
+
+    [Fact]
+    public async Task InterpretarAsync_UsarCredito_SemCredito_LancaDomainException()
+    {
+        var (ia, jogo, _) = CriarCenarioSemPagamento();
+        ia.Llm.Resposta = """{"resumo":"x","acoes":[{"tipo":"usarCredito","pessoas":["P1"]}]}""";
+
+        var ex = await Assert.ThrowsAsync<DomainException>(
+            () => ia.Copiloto.InterpretarAsync(jogo.Id, "usa o crédito do P1"));
+
+        Assert.Equal("Proposta de IA inválida: participante sem crédito disponível.", ex.Message);
+    }
+
+    [Fact]
+    public async Task InterpretarAsync_SnapshotPessoas_IncluiCreditos()
+    {
+        var (ia, jogo, grupo) = CriarCenario();
+        var participante = grupo.Participantes.First();
+        ia.Base.Creditos.Itens.Add(new CreditoParticipante(
+            participante.Id, jogo.Id, new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc)));
+        ia.Llm.Resposta = """{"resposta":"ok"}""";
+
+        await ia.Copiloto.InterpretarAsync(jogo.Id, "oi");
+
+        Assert.Contains("\"creditos\":1", Assert.Single(ia.Llm.Chamadas).Usuario);
     }
 }

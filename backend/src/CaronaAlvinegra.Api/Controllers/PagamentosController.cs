@@ -11,16 +11,25 @@ namespace CaronaAlvinegra.Api.Controllers;
 public class PagamentosController : ControllerBase
 {
     private readonly PagamentoService _service;
+    private readonly CreditoService _creditos;
 
-    public PagamentosController(PagamentoService service)
+    public PagamentosController(PagamentoService service, CreditoService creditos)
     {
         _service = service;
+        _creditos = creditos;
     }
 
     [HttpGet]
     public async Task<ActionResult<List<PagamentoResponse>>> Listar(Guid jogoId)
     {
         return Ok(await _service.ListarPorJogoAsync(jogoId));
+    }
+
+    [HttpPost("{participanteId}/usar-credito")]
+    public async Task<ActionResult<UsarCreditoResponse>> UsarCredito(Guid jogoId, Guid participanteId)
+    {
+        var resultado = await _creditos.UsarAsync(jogoId, participanteId);
+        return resultado is null ? NotFound() : Ok(resultado);
     }
 
     [HttpPost("{participanteId}/marcar-pago")]

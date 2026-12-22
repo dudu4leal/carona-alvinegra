@@ -13,7 +13,7 @@ public class ConvocacaoServiceTests
         FakeParticipanteRepository Participantes,
         FakePagamentoRepository Pagamentos,
         FakeParticipanteJogoRepository Convocacoes,
-        FakeCheckinEmbarqueRepository Checkins) CriarServico()
+        FakeCheckinEmbarqueRepository Checkins) CriarServico(FakeCreditoParticipanteRepository? creditos = null)
     {
         var jogos = new FakeJogoRepository();
         var participantes = new FakeParticipanteRepository();
@@ -22,7 +22,13 @@ public class ConvocacaoServiceTests
         var checkins = new FakeCheckinEmbarqueRepository();
 
         return (
-            new ConvocacaoService(jogos, participantes, pagamentos, convocacoes, checkins),
+            new ConvocacaoService(
+                jogos,
+                participantes,
+                pagamentos,
+                convocacoes,
+                checkins,
+                creditos ?? new FakeCreditoParticipanteRepository()),
             jogos,
             participantes,
             pagamentos,
@@ -307,5 +313,38 @@ public class ConvocacaoServiceTests
 
         Assert.NotNull(resultado);
         Assert.Equal(ana.Id, Assert.Single(resultado!).ParticipanteId);
+    }
+
+    [Fact]
+    public async Task ListarAsync_DevolveCreditosDisponiveisEPagoComCredito()
+    {
+        var creditos = new FakeCreditoParticipanteRepository();
+        var (service, jogos, participantes, pagamentos, convocacoes, _) = CriarServico(creditos);
+        var jogo = CriarJogo(jogos);
+        var comCredito = CriarParticipante(participantes, "Ana");
+        var semCredito = CriarParticipante(participantes, "Bruno");
+        convocacoes.Itens.Add(new ParticipanteJogo(jogo.Id, comCredito.Id));
+        convocacoes.Itens.Add(new ParticipanteJogo(jogo.Id, semCredito.Id));
+
+        var pagamento = new Pagamento(comCredito.Id, jogo.Id);
+        pagamento.MarcarPagoComCredito(new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc));
+        pagamentos.Pagamentos.Add(pagamento);
+        creditos.Itens.Add(new CreditoParticipante(comCredito.Id, Guid.NewGuid(),
+            new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc)));
+        creditos.Itens.Add(new CreditoParticipante(semCredito.Id, Guid.NewGuid(),
+            new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc)));
+
+        var resultado = await service.ListarAsync(jogo.Id);
+
+        Assert.NotNull(resultado);
+        var ana = resultado!.Single(c => c.ParticipanteId == comCredito.Id);
+        Assert.True(ana.Pago);
+        Assert.True(ana.PagoComCredito);
+        Assert.Equal(1, ana.CreditosDisponiveis);
+
+        var bruno = resultado!.Single(c => c.ParticipanteId == semCredito.Id);
+        Assert.False(bruno.Pago);
+        Assert.False(bruno.PagoComCredito);
+        Assert.Equal(1, bruno.CreditosDisponiveis);
     }
 }

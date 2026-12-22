@@ -115,6 +115,9 @@ function Heroi({ painel, onPreLista, onPdfVans, gerandoPdf }: HeroiProps) {
         <Link className="botao-link" to={`/jogos/${jogo.id}/participantes`}>
           Convocação
         </Link>
+        <Link className="botao-link" to={`/jogos/${jogo.id}/financas`}>
+          Financeiro
+        </Link>
       </div>
     </article>
   );

@@ -2,6 +2,7 @@ using System.Globalization;
 using CaronaAlvinegra.Application.Dtos;
 using CaronaAlvinegra.Application.Interfaces;
 using CaronaAlvinegra.Domain.Entities;
+using CaronaAlvinegra.Domain.Enums;
 using CaronaAlvinegra.Domain.Exceptions;
 
 namespace CaronaAlvinegra.Application.Services;
@@ -16,19 +17,22 @@ public class ConvocacaoService
     private readonly IPagamentoRepository _pagamentos;
     private readonly IParticipanteJogoRepository _convocacoes;
     private readonly ICheckinEmbarqueRepository _checkins;
+    private readonly ICreditoParticipanteRepository _creditos;
 
     public ConvocacaoService(
         IJogoRepository jogos,
         IParticipanteRepository participantes,
         IPagamentoRepository pagamentos,
         IParticipanteJogoRepository convocacoes,
-        ICheckinEmbarqueRepository checkins)
+        ICheckinEmbarqueRepository checkins,
+        ICreditoParticipanteRepository creditos)
     {
         _jogos = jogos;
         _participantes = participantes;
         _pagamentos = pagamentos;
         _convocacoes = convocacoes;
         _checkins = checkins;
+        _creditos = creditos;
     }
 
     public async Task<List<ConvocadoResponse>?> ListarAsync(Guid jogoId)
@@ -47,10 +51,22 @@ public class ConvocacaoService
             .Where(p => p.Pago)
             .Select(p => p.ParticipanteId)
             .ToHashSet();
+        var pagosComCredito = pagamentos
+            .Where(p => p.Pago && p.Origem == OrigemPagamento.Credito)
+            .Select(p => p.ParticipanteId)
+            .ToHashSet();
+        var creditos = await _creditos.GetDisponiveisAsync(ids);
 
         return participantes
             .OrderBy(p => p.Nome, ComparadorNome)
-            .Select(p => new ConvocadoResponse(p.Id, p.Nome, p.Rota, p.GrupoId, pagos.Contains(p.Id)))
+            .Select(p => new ConvocadoResponse(
+                p.Id,
+                p.Nome,
+                p.Rota,
+                p.GrupoId,
+                pagos.Contains(p.Id),
+                creditos.Count(c => c.ParticipanteId == p.Id),
+                pagosComCredito.Contains(p.Id)))
             .ToList();
     }
 

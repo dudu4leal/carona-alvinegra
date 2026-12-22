@@ -11,10 +11,12 @@ namespace CaronaAlvinegra.Api.Controllers;
 public class ParticipantesController : ControllerBase
 {
     private readonly ParticipanteService _service;
+    private readonly CreditoService _creditos;
 
-    public ParticipantesController(ParticipanteService service)
+    public ParticipantesController(ParticipanteService service, CreditoService creditos)
     {
         _service = service;
+        _creditos = creditos;
     }
 
     [HttpPost]
@@ -35,6 +37,13 @@ public class ParticipantesController : ControllerBase
     {
         var participante = await _service.ObterAsync(id);
         return participante is null ? NotFound() : Ok(participante);
+    }
+
+    [HttpGet("{id:guid}/credito")]
+    public async Task<ActionResult<CreditoDoParticipanteResponse>> Credito(Guid id)
+    {
+        var credito = await _creditos.ListarDoParticipanteAsync(id);
+        return credito is null ? NotFound() : Ok(credito);
     }
 
     [HttpPut("{id:guid}")]

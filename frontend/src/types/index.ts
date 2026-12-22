@@ -2,6 +2,8 @@ export type Rota = 'Quitandinha' | 'Bingen';
 
 export type Sentido = 'ida' | 'volta';
 
+export type Perfil = 'Admin' | 'Responsavel';
+
 export interface Participante {
   id: string;
   nome: string;
@@ -84,6 +86,36 @@ export interface Pagamento {
   participanteId: string;
   jogoId: string;
   pago: boolean;
+  pagoComCredito: boolean;
+}
+
+export interface CreditoItem {
+  id: string;
+  jogoOrigem: string | null;
+  jogoUso: string | null;
+  criadoEm: string;
+  disponivel: boolean;
+}
+
+export interface CreditoDoParticipante {
+  participanteId: string;
+  nome: string;
+  saldo: number;
+  creditos: CreditoItem[];
+}
+
+export interface CancelarParticipacaoRequest {
+  credito: boolean;
+}
+
+export interface CancelamentoResponse {
+  creditoGerado: boolean;
+  creditosDisponiveis: number;
+}
+
+export interface UsarCreditoResponse {
+  pagamentoId: string;
+  creditosDisponiveis: number;
 }
 
 export interface DesmarcarPagamento {
@@ -149,7 +181,8 @@ export type CopilotoTipoAcao =
   | 'convocar'
   | 'desconvocar'
   | 'marcarPagamento'
-  | 'desmarcarPagamento';
+  | 'desmarcarPagamento'
+  | 'usarCredito';
 
 export interface CopilotoAcao {
   tipo: CopilotoTipoAcao;
@@ -176,6 +209,37 @@ export interface HistoricoChatItem {
 
 export interface LoginResponse {
   token: string;
+  perfil: Perfil;
+  usuarioId: string;
+}
+
+export interface Usuario {
+  id: string;
+  email: string;
+  perfil: Perfil;
+  participanteId: string | null;
+  participanteNome: string | null;
+}
+
+export interface CriarUsuarioRequest {
+  email: string;
+  senha: string;
+  perfil: Perfil;
+  participanteId: string | null;
+}
+
+export interface ResponsavelPessoa {
+  participanteId: string;
+  nome: string;
+}
+
+export interface ResponsavelJogo {
+  jogoId: string;
+  vanId: string;
+  rota: Rota;
+  responsavelParticipanteId: string;
+  finalizado: boolean;
+  pessoas: ResponsavelPessoa[];
 }
 
 export interface GrupoRequest {
@@ -227,6 +291,8 @@ export interface Convocado {
   rota: Rota;
   grupoId: string | null;
   pago: boolean;
+  creditosDisponiveis: number;
+  pagoComCredito: boolean;
 }
 
 export interface ConvocarParticipantesRequest {
@@ -287,4 +353,105 @@ export interface PainelResposta {
   rotas: RotaResumo[];
   convocacao: { total: number; pagos: number; naoPagos: number };
   cadastros: { participantes: number; grupos: number; adversarios: number; competicoes: number; estadios: number };
+}
+
+export type TipoVeiculo = 'Van' | 'Spin';
+
+export interface CustoJogo {
+  id: string;
+  nome: string;
+  valor: number;
+}
+
+export interface CustoJogoRequest {
+  nome: string;
+  valor: number;
+}
+
+export interface FinancasVeiculo {
+  id: string;
+  tipo: TipoVeiculo;
+  rota: Rota;
+  numero: number | null;
+  responsavel: string | null;
+  ocupacao: number;
+  pagantes: number;
+  pagantesComCredito: number;
+  receita: number;
+  custo: number;
+  lucro: number;
+}
+
+export interface FinancasJogo {
+  jogoId: string;
+  competicaoNome: string;
+  competicaoCodigo: string;
+  adversarioNome: string;
+  data: string;
+  finalizado: boolean;
+  valorParticipante: number;
+  valorVan: number;
+  valorSpin: number;
+  participantesPagos: number;
+  responsaveisIsentos: number;
+  pagantesComReceita: number;
+  pagantesComCredito: number;
+  creditosGerados: number;
+  creditosUsados: number;
+  receita: number;
+  custoFixo: number;
+  custosVariaveis: number;
+  lucro: number;
+  margemPercentual: number | null;
+  receitaNaoAlocada: number;
+  vans: number;
+  spins: number;
+  veiculos: FinancasVeiculo[];
+  custos: CustoJogo[];
+}
+
+export interface FinancasJogoResumo {
+  jogoId: string;
+  competicaoNome: string;
+  competicaoCodigo: string;
+  adversarioNome: string;
+  data: string;
+  finalizado: boolean;
+  vans: number;
+  spins: number;
+  receita: number;
+  custoFixo: number;
+  custosVariaveis: number;
+  lucro: number;
+}
+
+export interface FinancasTotais {
+  jogos: number;
+  jogosFinalizados: number;
+  vans: number;
+  spins: number;
+  receita: number;
+  custoFixo: number;
+  custosVariaveis: number;
+  lucro: number;
+  margemPercentual: number | null;
+  lucroVeiculos: number;
+  lucroMedioPorVeiculo: number | null;
+  pagantesComCredito: number;
+  creditosGerados: number;
+  creditosUsados: number;
+  creditosEmAberto: number;
+}
+
+export interface FinancasGeral {
+  ano: number | null;
+  anos: number[];
+  totais: FinancasTotais;
+  jogos: FinancasJogoResumo[];
+}
+
+export interface ParametroFinanceiro {
+  valorParticipante: number;
+  valorVan: number;
+  valorSpin: number;
 }

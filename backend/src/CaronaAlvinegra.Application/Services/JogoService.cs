@@ -11,6 +11,7 @@ public class JogoService
     private readonly ICompeticaoRepository _competicoes;
     private readonly IAdversarioRepository _adversarios;
     private readonly IEstadioRepository _estadios;
+    private readonly IParametroFinanceiroRepository _parametros;
     private readonly TimeProvider _relogio;
 
     public JogoService(
@@ -18,12 +19,14 @@ public class JogoService
         ICompeticaoRepository competicoes,
         IAdversarioRepository adversarios,
         IEstadioRepository estadios,
+        IParametroFinanceiroRepository parametros,
         TimeProvider relogio)
     {
         _jogos = jogos;
         _competicoes = competicoes;
         _adversarios = adversarios;
         _estadios = estadios;
+        _parametros = parametros;
         _relogio = relogio;
     }
 
@@ -36,13 +39,18 @@ public class JogoService
         var estadio = await _estadios.GetByIdAsync(request.EstadioId)
             ?? throw new DomainException("Estádio não encontrado.");
 
+        var parametro = await _parametros.GetAsync() ?? ParametroFinanceiro.Padrao();
+
         var jogo = new Jogo(
             competicao,
             adversario,
             estadio,
             NormalizarData(request.Data),
             request.HorarioSaida,
-            request.PontoEmbarque);
+            request.PontoEmbarque,
+            parametro.ValorParticipante,
+            parametro.ValorVan,
+            parametro.ValorSpin);
 
         await _jogos.AddAsync(jogo);
         await _jogos.SaveChangesAsync();
@@ -134,7 +142,7 @@ public class JogoService
             _ => DateTime.SpecifyKind(data, DateTimeKind.Utc)
         };
 
-    private static JogoResponse ParaResponse(Jogo jogo, Competicao competicao, Adversario adversario) =>
+    internal static JogoResponse ParaResponse(Jogo jogo, Competicao competicao, Adversario adversario) =>
         new(
             jogo.Id,
             competicao.Id,

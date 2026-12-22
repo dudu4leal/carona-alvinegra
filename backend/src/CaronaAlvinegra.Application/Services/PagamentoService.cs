@@ -1,6 +1,7 @@
 using CaronaAlvinegra.Application.Dtos;
 using CaronaAlvinegra.Application.Interfaces;
 using CaronaAlvinegra.Domain.Entities;
+using CaronaAlvinegra.Domain.Enums;
 using CaronaAlvinegra.Domain.Exceptions;
 
 namespace CaronaAlvinegra.Application.Services;
@@ -11,6 +12,7 @@ public class PagamentoService
     private readonly IJogoRepository _jogos;
     private readonly IParticipanteRepository _participantes;
     private readonly IParticipanteJogoRepository _convocacoes;
+    private readonly ICreditoParticipanteRepository _creditos;
     private readonly TimeProvider _relogio;
 
     // Horário de Brasília (UTC-3, sem horário de verão desde 2019).
@@ -21,12 +23,14 @@ public class PagamentoService
         IJogoRepository jogos,
         IParticipanteRepository participantes,
         IParticipanteJogoRepository convocacoes,
+        ICreditoParticipanteRepository creditos,
         TimeProvider relogio)
     {
         _pagamentos = pagamentos;
         _jogos = jogos;
         _participantes = participantes;
         _convocacoes = convocacoes;
+        _creditos = creditos;
         _relogio = relogio;
     }
 
@@ -78,8 +82,14 @@ public class PagamentoService
         if (pagamento is null)
             return new DesmarcarPagamentoResponse(ReembolsoDevido: false);
 
+        var eraCredito = pagamento.Origem == OrigemPagamento.Credito;
+
         pagamento.DesmarcarPago();
         _pagamentos.Update(pagamento);
+
+        if (eraCredito)
+            await LiberarCreditoAsync(participanteId, jogoId);
+
         await _pagamentos.SaveChangesAsync();
 
         // "Horário de saída" é horário de Brasília; converte o momento do jogo para UTC.
@@ -167,8 +177,14 @@ public class PagamentoService
             if (pagamento is null || !pagamento.Pago)
                 continue;
 
+            var eraCredito = pagamento.Origem == OrigemPagamento.Credito;
+
             pagamento.DesmarcarPago();
             _pagamentos.Update(pagamento);
+
+            if (eraCredito)
+                await LiberarCreditoAsync(id, jogoId);
+
             desmarcados++;
         }
 
@@ -190,6 +206,18 @@ public class PagamentoService
         return pagamentos.Select(ParaResponse).ToList();
     }
 
+    private async Task LiberarCreditoAsync(Guid participanteId, Guid jogoId)
+    {
+        var credito = await _creditos.GetUsadoAsync(participanteId, jogoId);
+
+        if (credito is null)
+            return;
+
+        credito.Liberar();
+        _creditos.Update(credito);
+    }
+
     private static PagamentoResponse ParaResponse(Pagamento pagamento) =>
-        new(pagamento.Id, pagamento.ParticipanteId, pagamento.JogoId, pagamento.Pago);
+        new(pagamento.Id, pagamento.ParticipanteId, pagamento.JogoId, pagamento.Pago,
+            pagamento.Origem == OrigemPagamento.Credito);
 }

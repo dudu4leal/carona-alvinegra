@@ -5,13 +5,17 @@ import TabelaRolavel from '../components/TabelaRolavel';
 import CabecalhoOrdenavel from '../components/CabecalhoOrdenavel';
 import SeletorOrdenacao from '../components/SeletorOrdenacao';
 import CampoBusca from '../components/CampoBusca';
+import ModalCancelarParticipacao from '../components/ModalCancelarParticipacao';
+import type { ParticipanteParaCancelar } from '../components/ModalCancelarParticipacao';
 import {
   api,
   apiErrorMessage,
+  cancelarParticipacao,
   convocarParticipantes,
   desconvocarParticipante,
   obterConvocados,
   removerParticipantes,
+  usarCredito,
 } from '../api/client';
 import { contarConvocadosPorGrupo } from '../lib/convocacao';
 import { plural } from '../lib/plural';
@@ -38,6 +42,7 @@ export default function JogoParticipantesPage() {
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [processando, setProcessando] = useState(false);
+  const [paraCancelar, setParaCancelar] = useState<ParticipanteParaCancelar | null>(null);
   const [naoEncontrado, setNaoEncontrado] = useState(false);
   const finalizado = jogo?.finalizado === true;
 
@@ -149,17 +154,54 @@ export default function JogoParticipantesPage() {
       return;
     }
 
+    const convocado = convocadoPorId.get(participante.id);
+
+    if (convocado?.pago) {
+      setParaCancelar({ id: participante.id, nome: participante.nome, pago: true });
+      return;
+    }
+
     setAviso('');
     setProcessando(true);
 
     try {
-      if (convocadoPorId.has(participante.id)) {
+      if (convocado) {
         await desconvocarParticipante(id, participante.id);
       } else {
-        await convocarParticipantes(id, { participanteIds: [participante.id] });
+        const lista = await convocarParticipantes(id, { participanteIds: [participante.id] });
+        const novo = lista.find((item) => item.participanteId === participante.id);
+
+        if (
+          novo &&
+          novo.creditosDisponiveis > 0 &&
+          window.confirm(`${participante.nome} tem ${novo.creditosDisponiveis} crédito(s). Usar neste jogo?`)
+        ) {
+          await usarCredito(id, participante.id);
+        }
       }
 
       await carregar();
+    } catch (error) {
+      setErro(apiErrorMessage(error));
+    } finally {
+      setProcessando(false);
+    }
+  }
+
+  async function confirmarCancelamento(credito: boolean) {
+    if (!id || !paraCancelar) {
+      return;
+    }
+
+    setAviso('');
+    setProcessando(true);
+
+    try {
+      const resultado = await cancelarParticipacao(id, paraCancelar.id, credito);
+      setErro('');
+      setParaCancelar(null);
+      await carregar();
+      setAviso(resultado.creditoGerado ? 'Crédito gerado.' : 'Participação cancelada.');
     } catch (error) {
       setErro(apiErrorMessage(error));
     } finally {
@@ -360,18 +402,34 @@ export default function JogoParticipantesPage() {
                     />
                   </label>
                 </td>
-                <td data-label="Nome">{participante.nome}</td>
+                <td data-label="Nome">
+                  {participante.nome}
+                  {convocado && convocado.creditosDisponiveis > 0 && (
+                    <span className="selo selo-parcial">Crédito</span>
+                  )}
+                </td>
                 <td data-label="Rota">{participante.rota}</td>
                 <td data-label="Grupo">
                   {nomeDoGrupo(participante.grupoId)}
                   {selo && <span className="selo selo-parcial">{selo}</span>}
                 </td>
-                <td data-label="Pago"><span className={convocado?.pago ? 'selo selo-pago' : 'selo selo-nao-pago'}>{convocado?.pago ? 'Sim' : 'Não'}</span></td>
+                <td data-label="Pago">
+                  <span className={convocado?.pago ? 'selo selo-pago' : 'selo selo-nao-pago'}>
+                    {convocado?.pagoComCredito ? 'Crédito' : convocado?.pago ? 'Sim' : 'Não'}
+                  </span>
+                </td>
               </tr>
             );
           })}
         </tbody>
       </TabelaRolavel>
+
+      <ModalCancelarParticipacao
+        jogoId={id ?? null}
+        participante={paraCancelar}
+        onFechar={() => setParaCancelar(null)}
+        onConfirmar={(credito) => void confirmarCancelamento(credito)}
+      />
     </section>
   );
 }

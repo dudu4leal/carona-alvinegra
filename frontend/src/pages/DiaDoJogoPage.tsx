@@ -10,7 +10,10 @@ import {
   getToken,
   obterAlocacao,
   obterCheckins,
+  obterResponsavelJogo,
+  obterResponsavelJogos,
 } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 import CabecalhoPagina from '../components/CabecalhoPagina';
 import Icone from '../components/Icone';
 import { useJogoDaUrl } from '../hooks/useJogoDaUrl';
@@ -22,6 +25,8 @@ const ROTAS: Rota[] = ['Quitandinha', 'Bingen'];
 const CHAVE_JOGO_SELECIONADO = 'carona.diaDoJogo.jogoId';
 
 export default function DiaDoJogoPage() {
+  const { perfil } = useAuth();
+  const ehResponsavel = perfil === 'Responsavel';
   const [jogos, setJogos] = useState<Jogo[]>([]);
   const [jogoId, setJogoId] = useState('');
   const [alocacoes, setAlocacoes] = useState<Alocacao[]>([]);
@@ -64,7 +69,9 @@ export default function DiaDoJogoPage() {
 
   const carregarJogos = useCallback(async () => {
     try {
-      const { data } = await api.get<Jogo[]>('/api/jogos');
+      const data = ehResponsavel
+        ? await obterResponsavelJogos()
+        : (await api.get<Jogo[]>('/api/jogos')).data;
       setJogos(data);
       setErro('');
     } catch (error) {
@@ -72,7 +79,7 @@ export default function DiaDoJogoPage() {
     } finally {
       setCarregando(false);
     }
-  }, []);
+  }, [ehResponsavel]);
 
   useEffect(() => {
     void carregarJogos();
@@ -88,6 +95,49 @@ export default function DiaDoJogoPage() {
     setErro('');
 
     try {
+      if (ehResponsavel) {
+        const [van, checkinsRes] = await Promise.all([
+          obterResponsavelJogo(alvo),
+          obterCheckins(alvo),
+        ]);
+
+        if (jogoAtualRef.current !== alvo) {
+          return;
+        }
+
+        setAlocacoes([
+          {
+            id: `${alvo}:${van.vanId}`,
+            jogoId: alvo,
+            rota: van.rota,
+            vans: [
+              {
+                id: van.vanId,
+                motorista: '',
+                responsavelId: van.responsavelParticipanteId,
+                participanteIds: van.pessoas.map((p) => p.participanteId),
+                ocupacao: van.pessoas.length,
+              },
+            ],
+            spin: null,
+            participantesEscalados: [],
+            participantesPendentes: [],
+          },
+        ]);
+        setParticipantes(
+          van.pessoas.map((p) => ({
+            id: p.participanteId,
+            nome: p.nome,
+            whatsApp: '',
+            cpf: null,
+            rota: van.rota,
+            grupoId: null,
+          })),
+        );
+        setCheckins(Object.fromEntries(checkinsRes.map((c) => [c.participanteId, c])));
+        return;
+      }
+
       const [alocacoesRes, participantesRes, checkinsRes] = await Promise.all([
         obterAlocacao(alvo),
         api.get<Participante[]>('/api/participantes'),
@@ -394,15 +444,19 @@ export default function DiaDoJogoPage() {
           {finalizado ? (
             <span className="selo selo-finalizado">Finalizado</span>
           ) : (
-            <button type="button" onClick={() => void finalizarJogoSelecionado()}>
-              Finalizar jogo
-            </button>
+            !ehResponsavel && (
+              <button type="button" onClick={() => void finalizarJogoSelecionado()}>
+                Finalizar jogo
+              </button>
+            )
           )}
         </p>
       )}
 
       {carregando ? (
         <p className="carregando">Carregando…</p>
+      ) : ehResponsavel && jogos.length === 0 ? (
+        <p className="vazio">Nenhum jogo em que você é responsável de van.</p>
       ) : !jogoId ? (
         <p className="vazio">Selecione um jogo para começar.</p>
       ) : carregandoJogo ? (

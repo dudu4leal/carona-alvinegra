@@ -12,17 +12,20 @@ public class CheckinService
     private readonly IJogoRepository _jogos;
     private readonly IParticipanteRepository _participantes;
     private readonly IParticipanteJogoRepository _convocacoes;
+    private readonly ResponsavelVanService _responsavelVan;
 
     public CheckinService(
         ICheckinEmbarqueRepository checkins,
         IJogoRepository jogos,
         IParticipanteRepository participantes,
-        IParticipanteJogoRepository convocacoes)
+        IParticipanteJogoRepository convocacoes,
+        ResponsavelVanService responsavelVan)
     {
         _checkins = checkins;
         _jogos = jogos;
         _participantes = participantes;
         _convocacoes = convocacoes;
+        _responsavelVan = responsavelVan;
     }
 
     public async Task<List<CheckinResponse>?> ListarAsync(Guid jogoId)
@@ -38,7 +41,42 @@ public class CheckinService
             .ToList();
     }
 
-    public async Task<CheckinResponse?> MarcarEmbarqueAsync(
+    public async Task<List<CheckinResponse>?> ListarDoResponsavelAsync(Guid jogoId, string usuarioId)
+    {
+        var permitidos = await _responsavelVan.ObterParticipantesDaVanAsync(usuarioId, jogoId);
+
+        if (permitidos is null)
+            return null;
+
+        var ids = permitidos.ToHashSet();
+        var checkins = await _checkins.GetByJogoAsync(jogoId);
+
+        return checkins
+            .Where(c => ids.Contains(c.ParticipanteId))
+            .OrderBy(c => c.ParticipanteId)
+            .Select(ParaResponse)
+            .ToList();
+    }
+
+    public Task<CheckinResponse?> MarcarEmbarqueAsync(
+        Guid jogoId, Guid participanteId, SentidoEmbarque sentido) =>
+        MarcarEmbarqueCoreAsync(jogoId, participanteId, sentido);
+
+    public async Task<CheckinResponse?> MarcarEmbarqueDoResponsavelAsync(
+        Guid jogoId, string usuarioId, Guid participanteId, SentidoEmbarque sentido)
+    {
+        var permitidos = await _responsavelVan.ObterParticipantesDaVanAsync(usuarioId, jogoId);
+
+        if (permitidos is null)
+            return null;
+
+        if (!permitidos.Contains(participanteId))
+            throw new DomainException("Participante não está na sua van.");
+
+        return await MarcarEmbarqueCoreAsync(jogoId, participanteId, sentido);
+    }
+
+    private async Task<CheckinResponse?> MarcarEmbarqueCoreAsync(
         Guid jogoId, Guid participanteId, SentidoEmbarque sentido)
     {
         var jogo = await _jogos.GetByIdAsync(jogoId);
@@ -77,7 +115,25 @@ public class CheckinService
         return ParaResponse(checkin);
     }
 
-    public async Task<CheckinResponse?> DesmarcarEmbarqueAsync(
+    public Task<CheckinResponse?> DesmarcarEmbarqueAsync(
+        Guid jogoId, Guid participanteId, SentidoEmbarque sentido) =>
+        DesmarcarEmbarqueCoreAsync(jogoId, participanteId, sentido);
+
+    public async Task<CheckinResponse?> DesmarcarEmbarqueDoResponsavelAsync(
+        Guid jogoId, string usuarioId, Guid participanteId, SentidoEmbarque sentido)
+    {
+        var permitidos = await _responsavelVan.ObterParticipantesDaVanAsync(usuarioId, jogoId);
+
+        if (permitidos is null)
+            return null;
+
+        if (!permitidos.Contains(participanteId))
+            throw new DomainException("Participante não está na sua van.");
+
+        return await DesmarcarEmbarqueCoreAsync(jogoId, participanteId, sentido);
+    }
+
+    private async Task<CheckinResponse?> DesmarcarEmbarqueCoreAsync(
         Guid jogoId, Guid participanteId, SentidoEmbarque sentido)
     {
         var jogo = await _jogos.GetByIdAsync(jogoId);

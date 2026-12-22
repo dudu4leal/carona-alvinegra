@@ -49,13 +49,14 @@ public class JogoServiceTests
         public FakeCompeticaoRepository Competicoes { get; } = new();
         public FakeAdversarioRepository Adversarios { get; } = new();
         public FakeEstadioRepository Estadios { get; } = new();
+        public FakeParametroFinanceiroRepository Parametros { get; } = new();
         public Competicao Competicao { get; } = new("Brasileirão 2026", "BR-26");
         public Adversario Vasco { get; } = new("Vasco");
         public Adversario Flamengo { get; } = new("Flamengo");
         public Estadio Maracana { get; } = EstadioDeTeste.Criar();
         public Estadio Engenhao { get; } = EstadioDeTeste.Criar("Engenhão", "Rio de Janeiro");
         public DateTime AgoraUtc { get; set; } = new(2026, 10, 7, 15, 0, 0, DateTimeKind.Utc);
-        public JogoService Service => new(Jogos, Competicoes, Adversarios, Estadios, new RelogioFixo(AgoraUtc));
+        public JogoService Service => new(Jogos, Competicoes, Adversarios, Estadios, Parametros, new RelogioFixo(AgoraUtc));
 
         public Cenario()
         {
@@ -230,6 +231,24 @@ public class JogoServiceTests
     }
 
     [Fact]
+    public async Task FinalizarAsync_TruncaFinalizadoEmParaMicrossegundos()
+    {
+        var cenario = new Cenario
+        {
+            AgoraUtc = new DateTime(2026, 10, 7, 15, 0, 0, DateTimeKind.Utc).AddTicks(1234567),
+        };
+        var jogo = await cenario.Service.CriarAsync(cenario.CriarRequest());
+
+        var response = await cenario.Service.FinalizarAsync(jogo.Id);
+
+        var esperado = new DateTime(
+            cenario.AgoraUtc.Ticks - (cenario.AgoraUtc.Ticks % 10), DateTimeKind.Utc);
+        Assert.NotNull(response);
+        Assert.Equal(esperado, response!.FinalizadoEm);
+        Assert.NotEqual(cenario.AgoraUtc, response.FinalizadoEm);
+    }
+
+    [Fact]
     public async Task FinalizarAsync_JogoInexistente_RetornaNull()
     {
         var cenario = new Cenario();
@@ -276,5 +295,32 @@ public class JogoServiceTests
 
         Assert.Equal("Jogo finalizado. Não é possível alterar.", ex.Message);
         Assert.Single(cenario.Jogos.Jogos);
+    }
+
+    [Fact]
+    public async Task CriarAsync_GravaSnapshotDosValoresVigentes()
+    {
+        var cenario = new Cenario();
+        cenario.Parametros.Itens.Add(new ParametroFinanceiro(70m, 900m, 500m));
+
+        await cenario.Service.CriarAsync(cenario.CriarRequest());
+
+        var jogo = cenario.Jogos.Jogos.Single();
+        Assert.Equal(70m, jogo.ValorParticipante);
+        Assert.Equal(900m, jogo.ValorVan);
+        Assert.Equal(500m, jogo.ValorSpin);
+    }
+
+    [Fact]
+    public async Task CriarAsync_SemParametro_GravaOsDefaults()
+    {
+        var cenario = new Cenario();
+
+        await cenario.Service.CriarAsync(cenario.CriarRequest());
+
+        var jogo = cenario.Jogos.Jogos.Single();
+        Assert.Equal(65m, jogo.ValorParticipante);
+        Assert.Equal(800m, jogo.ValorVan);
+        Assert.Equal(460m, jogo.ValorSpin);
     }
 }

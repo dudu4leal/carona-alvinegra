@@ -26,6 +26,13 @@ public class AlocacaoRepository : IAlocacaoRepository
             .Where(a => a.JogoId == jogoId)
             .ToListAsync();
 
+    public Task<List<Guid>> GetJogoIdsPorResponsavelAsync(Guid participanteId) =>
+        _context.Alocacoes
+            .Where(a => a.Vans.Any(v => v.ResponsavelId == participanteId))
+            .Select(a => a.JogoId)
+            .Distinct()
+            .ToListAsync();
+
     public async Task RemoveByJogoAsync(Guid jogoId)
     {
         var alocacoes = await _context.Alocacoes

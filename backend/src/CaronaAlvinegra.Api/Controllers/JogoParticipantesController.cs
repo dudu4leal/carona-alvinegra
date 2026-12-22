@@ -11,10 +11,12 @@ namespace CaronaAlvinegra.Api.Controllers;
 public class JogoParticipantesController : ControllerBase
 {
     private readonly ConvocacaoService _service;
+    private readonly CancelamentoService _cancelamento;
 
-    public JogoParticipantesController(ConvocacaoService service)
+    public JogoParticipantesController(ConvocacaoService service, CancelamentoService cancelamento)
     {
         _service = service;
+        _cancelamento = cancelamento;
     }
 
     [HttpGet]
@@ -48,6 +50,14 @@ public class JogoParticipantesController : ControllerBase
         Guid jogoId, [FromBody] RemoverParticipantesRequest request)
     {
         var resultado = await _service.RemoverVariosAsync(jogoId, request.ParticipanteIds);
+        return resultado is null ? NotFound() : Ok(resultado);
+    }
+
+    [HttpPost("{participanteId}/cancelar")]
+    public async Task<ActionResult<CancelamentoResponse>> Cancelar(
+        Guid jogoId, Guid participanteId, [FromBody] CancelarParticipacaoRequest request)
+    {
+        var resultado = await _cancelamento.CancelarAsync(jogoId, participanteId, request.Credito);
         return resultado is null ? NotFound() : Ok(resultado);
     }
 }

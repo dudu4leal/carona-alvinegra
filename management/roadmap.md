@@ -56,7 +56,10 @@
 | 330 | cpf-participante | audited | V20 |
 | 340 | pdf-vans-cpf | audited | V21 |
 | 350 | estadios | audited | V22 |
-| 360 | finalizar-jogo-premiacao | implemented | V23 |
+| 360 | finalizar-jogo-premiacao | audited | V23 |
+| 370 | login-responsavel-van | audited | V24 |
+| 380 | financas | audited | V25 |
+| 390 | credito-participante | implemented | V26 |
 
 > Backlog ainda **não especificado** (ideias de produto, IA e melhorias): `management/ideias-futuras/ideias.md`.
 
@@ -113,4 +116,10 @@
 350 (estadios) [depende de 20, 50, 80, 90, 140, 150, 220, 240, 270, 280, 300, 320, 340; cadastro de estádios (nome + cidade), escolha no jogo e exibição na lista oficial, pré-lista, PDF das vans e telas (Jogos, Início, Dia do jogo, Vans do jogo)]
 
 360 (finalizar-jogo-premiacao) [depende de 20, 50, 60, 120, 140, 160, 211, 212, 270, 280, 320, 350; congela o jogo ao finalizar (toda escrita rejeitada, irreversível) e cria a Premiação do Carona (ranking por ano derivado do check-in de ida em jogos finalizados)]
+
+370 (login-responsavel-van) [depende de 30, 40, 120, 150, 211, 212, 270, 280, 320, 360; perfis Admin/Responsável (Identity roles + AuthorizationPolicy padrão Admin), vínculo login do responsável → participante, gestão de Acessos, tela Dia do jogo restrita à van do responsável e revogação de token na exclusão]
+
+380 (financas) [depende de 20, 50, 60, 70, 120, 150, 190, 200, 270, 280, 360, 370; financeiro por jogo e no geral (receita = valor do participante × pagos, com o responsável da van isento; van 800 e spin 460 configuráveis com snapshot no jogo; custos variáveis nome + valor lançados antes de finalizar; custos variáveis não rateados), telas /financas (ano e história toda) e /jogos/:id/financas e a consulta "financas" no Biriba]
+
+390 (credito-participante) [depende de 20, 60, 120, 140, 150, 180, 190, 200, 211, 270, 290, 300, 320, 360, 370, 380; crédito de 1 viagem quando o pago cancela (cancelar = sai da convocação/alocação/check-in e escolhe devolver o dinheiro ou gerar crédito), uso do crédito no jogo seguinte como pagamento sem receita, Pagamento.Origem, liberação do crédito ao desmarcar, extrato em Participante, financeiro com receita só em dinheiro (pagantesComCredito, creditosGerados, creditosUsados, creditosEmAberto) e consulta "creditos" + ação "usarCredito" no Biriba]
 ```

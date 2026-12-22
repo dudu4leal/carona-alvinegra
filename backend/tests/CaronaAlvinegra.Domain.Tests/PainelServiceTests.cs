@@ -24,7 +24,7 @@ internal sealed class CenarioPainel
     public PainelService Service => new(
         Base.Jogos, Base.Participantes, Base.Grupos, Adversarios, Competicoes, Estadios,
         Base.Service,
-        new ConvocacaoService(Base.Jogos, Base.Participantes, Base.Pagamentos, Base.Convocacoes, Base.Checkins),
+        new ConvocacaoService(Base.Jogos, Base.Participantes, Base.Pagamentos, Base.Convocacoes, Base.Checkins, Base.Creditos),
         new RelogioFixo(AgoraUtc));
 
     public Jogo CriarJogoEm(DateTime data, TimeOnly? hora = null, Adversario? adversario = null)

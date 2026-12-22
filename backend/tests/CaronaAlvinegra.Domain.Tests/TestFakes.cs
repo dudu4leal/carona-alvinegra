@@ -1,9 +1,11 @@
 using System.Net;
+using CaronaAlvinegra.Application;
 using CaronaAlvinegra.Application.Dtos;
 using CaronaAlvinegra.Application.Interfaces;
 using CaronaAlvinegra.Application.Services;
 using CaronaAlvinegra.Domain.Entities;
 using CaronaAlvinegra.Domain.Enums;
+using CaronaAlvinegra.Domain.Exceptions;
 using CaronaAlvinegra.Domain.Services;
 
 namespace CaronaAlvinegra.Domain.Tests;
@@ -307,6 +309,13 @@ internal sealed class FakeAlocacaoRepository : IAlocacaoRepository
     public Task<List<Alocacao>> GetByJogoAsync(Guid jogoId) =>
         Task.FromResult(Itens.Where(a => a.JogoId == jogoId).ToList());
 
+    public Task<List<Guid>> GetJogoIdsPorResponsavelAsync(Guid participanteId) =>
+        Task.FromResult(Itens
+            .Where(a => a.Vans.Any(v => v.ResponsavelId == participanteId))
+            .Select(a => a.JogoId)
+            .Distinct()
+            .ToList());
+
     public Task RemoveByJogoAsync(Guid jogoId)
     {
         Itens.RemoveAll(a => a.JogoId == jogoId);
@@ -367,6 +376,7 @@ internal sealed class CenarioAlocacao
     public FakeListaEsperaRepository ListasEspera { get; } = new();
     public FakeParticipanteJogoRepository Convocacoes { get; } = new();
     public FakeCheckinEmbarqueRepository Checkins { get; } = new();
+    public FakeCreditoParticipanteRepository Creditos { get; } = new();
     public Competicao Competicao { get; } = new("Brasileirão 2026", "BR-26");
     public Adversario Adversario { get; } = new("Vasco");
     public Estadio Estadio { get; } = EstadioDeTeste.Criar();
@@ -522,9 +532,13 @@ internal sealed class CenarioIa
     public FakeLlmProvider Llm { get; } = new();
     public Pseudonimizador Pseudonimizador { get; } = new();
     public FakePrevisorDemanda Previsor { get; } = new();
+    public FakeCustoJogoRepository Custos { get; } = new();
+    public FakeParametroFinanceiroRepository Parametros { get; } = new();
     public ExplicacaoAlocacaoService Explicacao { get; }
     public ListaOficialService Lista { get; }
     public PrevisaoDemandaService Previsao { get; }
+    public FinancasService Financas { get; }
+    public CreditoService Credito { get; }
     public CopilotoService Copiloto { get; }
 
     public CenarioIa()
@@ -545,6 +559,25 @@ internal sealed class CenarioIa
             Base.Participantes,
             Previsor);
 
+        Financas = new FinancasService(
+            Base.Jogos,
+            Base.Pagamentos,
+            Base.Alocacoes,
+            Base.Participantes,
+            Custos,
+            Parametros,
+            Base.Creditos,
+            new RelogioFixo(new DateTime(2026, 10, 7, 15, 0, 0, DateTimeKind.Utc)));
+
+        Credito = new CreditoService(
+            Base.Jogos,
+            Base.Participantes,
+            Base.Convocacoes,
+            Base.Pagamentos,
+            Base.Alocacoes,
+            Base.Creditos,
+            new RelogioFixo(new DateTime(2026, 10, 7, 15, 0, 0, DateTimeKind.Utc)));
+
         Copiloto = new CopilotoService(
             Base.Jogos,
             Base.Service,
@@ -555,6 +588,218 @@ internal sealed class CenarioIa
             Lista,
             Llm,
             Pseudonimizador,
-            Previsao);
+            Previsao,
+            Financas,
+            Credito);
     }
+}
+
+internal sealed class FakeResponsavelVanRepository : IResponsavelVanRepository
+{
+    public List<ResponsavelVan> Itens { get; } = new();
+
+    public Task<Guid?> GetParticipanteIdByUsuarioAsync(string usuarioId) =>
+        Task.FromResult(Itens
+            .Where(r => r.UsuarioId == usuarioId)
+            .Select(r => (Guid?)r.ParticipanteId)
+            .FirstOrDefault());
+
+    public Task<ResponsavelVan?> GetByUsuarioAsync(string usuarioId) =>
+        Task.FromResult(Itens.FirstOrDefault(r => r.UsuarioId == usuarioId));
+
+    public Task<List<ResponsavelVan>> GetAllAsync() => Task.FromResult(Itens.ToList());
+
+    public Task<bool> ExistePorParticipanteAsync(Guid participanteId) =>
+        Task.FromResult(Itens.Any(r => r.ParticipanteId == participanteId));
+
+    public Task AddAsync(ResponsavelVan responsavelVan)
+    {
+        Itens.Add(responsavelVan);
+        return Task.CompletedTask;
+    }
+
+    public void Remove(ResponsavelVan responsavelVan) => Itens.Remove(responsavelVan);
+
+    public Task SaveChangesAsync() => Task.CompletedTask;
+}
+
+internal sealed class FakeUsuariosIdentity : IUsuariosIdentity
+{
+    private sealed class Conta
+    {
+        public string Id { get; init; } = string.Empty;
+        public string Email { get; init; } = string.Empty;
+        public List<string> Papeis { get; } = new();
+    }
+
+    private readonly List<Conta> _contas = new();
+    private int _proximoId = 1;
+
+    public bool FalharAdicionarPapel { get; set; }
+
+    public void Semear(string id, string email, params string[] papeis)
+    {
+        var conta = new Conta { Id = id, Email = email };
+        conta.Papeis.AddRange(papeis);
+        _contas.Add(conta);
+    }
+
+    public IList<string> PapeisDe(string usuarioId) =>
+        _contas.First(c => c.Id == usuarioId).Papeis;
+
+    public Task<bool> EmailExisteAsync(string email) =>
+        Task.FromResult(_contas.Any(c => string.Equals(c.Email, email, StringComparison.OrdinalIgnoreCase)));
+
+    public Task<string> CriarAsync(string email, string senha)
+    {
+        if (_contas.Any(c => string.Equals(c.Email, email, StringComparison.OrdinalIgnoreCase)))
+            throw new DomainException("E-mail já cadastrado.");
+
+        var id = $"u{_proximoId++}";
+        _contas.Add(new Conta { Id = id, Email = email });
+        return Task.FromResult(id);
+    }
+
+    public Task AdicionarPapelAsync(string usuarioId, string papel)
+    {
+        if (FalharAdicionarPapel)
+            throw new DomainException("Falha ao atribuir papel.");
+
+        _contas.First(c => c.Id == usuarioId).Papeis.Add(papel);
+        return Task.CompletedTask;
+    }
+
+    public Task<UsuarioIdentity?> ObterAsync(string usuarioId)
+    {
+        var conta = _contas.FirstOrDefault(c => c.Id == usuarioId);
+
+        return Task.FromResult(conta is null
+            ? null
+            : new UsuarioIdentity(conta.Id, conta.Email, conta.Papeis.ToList()));
+    }
+
+    public Task<List<UsuarioIdentity>> ListarAsync() =>
+        Task.FromResult(_contas
+            .Select(c => new UsuarioIdentity(c.Id, c.Email, c.Papeis.ToList()))
+            .ToList());
+
+    public Task<int> ContarAdminsAsync() =>
+        Task.FromResult(_contas.Count(c => c.Papeis.Contains(Papeis.Admin)));
+
+    public Task ExcluirAsync(string usuarioId)
+    {
+        _contas.RemoveAll(c => c.Id == usuarioId);
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed class FakeParametroFinanceiroRepository : IParametroFinanceiroRepository
+{
+    public List<ParametroFinanceiro> Itens { get; } = new();
+
+    public Task<ParametroFinanceiro?> GetAsync() =>
+        Task.FromResult(Itens.OrderBy(p => p.Id).FirstOrDefault());
+
+    public Task AddAsync(ParametroFinanceiro parametro)
+    {
+        Itens.Add(parametro);
+        return Task.CompletedTask;
+    }
+
+    public void Update(ParametroFinanceiro parametro) { }
+
+    public Task SaveChangesAsync() => Task.CompletedTask;
+}
+
+internal sealed class FakeCustoJogoRepository : ICustoJogoRepository
+{
+    public List<CustoJogo> Itens { get; } = new();
+
+    public Task<CustoJogo?> GetByIdAsync(Guid id) =>
+        Task.FromResult(Itens.FirstOrDefault(c => c.Id == id));
+
+    public Task<List<CustoJogo>> GetByJogoAsync(Guid jogoId) =>
+        Task.FromResult(Itens
+            .Where(c => c.JogoId == jogoId)
+            .OrderBy(c => c.Nome)
+            .ThenBy(c => c.Id)
+            .ToList());
+
+    public Task<List<CustoJogo>> GetByJogosAsync(IReadOnlyCollection<Guid> jogoIds) =>
+        Task.FromResult(jogoIds.Count == 0
+            ? new List<CustoJogo>()
+            : Itens
+                .Where(c => jogoIds.Contains(c.JogoId))
+                .OrderBy(c => c.Nome)
+                .ThenBy(c => c.Id)
+                .ToList());
+
+    public Task AddAsync(CustoJogo custo)
+    {
+        Itens.Add(custo);
+        return Task.CompletedTask;
+    }
+
+    public void Update(CustoJogo custo) { }
+
+    public void Remove(CustoJogo custo) => Itens.Remove(custo);
+
+    public Task SaveChangesAsync() => Task.CompletedTask;
+}
+
+internal sealed class FakeCreditoParticipanteRepository : ICreditoParticipanteRepository
+{
+    public List<CreditoParticipante> Itens { get; } = new();
+
+    public Task<CreditoParticipante?> GetByIdAsync(Guid id) =>
+        Task.FromResult(Itens.FirstOrDefault(c => c.Id == id));
+
+    public Task<List<CreditoParticipante>> GetByParticipanteAsync(Guid participanteId) =>
+        Task.FromResult(Itens
+            .Where(c => c.ParticipanteId == participanteId)
+            .OrderBy(c => c.CriadoEm)
+            .ThenBy(c => c.Id)
+            .ToList());
+
+    public Task<List<CreditoParticipante>> GetDisponiveisAsync(IReadOnlyCollection<Guid> participanteIds) =>
+        Task.FromResult(participanteIds.Count == 0
+            ? new List<CreditoParticipante>()
+            : Itens
+                .Where(c => c.JogoUsoId is null && participanteIds.Contains(c.ParticipanteId))
+                .OrderBy(c => c.CriadoEm)
+                .ThenBy(c => c.Id)
+                .ToList());
+
+    public Task<List<CreditoParticipante>> GetTodosDisponiveisAsync() =>
+        Task.FromResult(Itens
+            .Where(c => c.JogoUsoId is null)
+            .OrderBy(c => c.CriadoEm)
+            .ThenBy(c => c.Id)
+            .ToList());
+
+    public Task<CreditoParticipante?> GetUsadoAsync(Guid participanteId, Guid jogoId) =>
+        Task.FromResult(Itens.FirstOrDefault(c =>
+            c.ParticipanteId == participanteId && c.JogoUsoId == jogoId));
+
+    public Task<List<CreditoParticipante>> GetGeradosNoJogoAsync(Guid jogoId) =>
+        Task.FromResult(Itens
+            .Where(c => c.JogoOrigemId == jogoId)
+            .OrderBy(c => c.CriadoEm)
+            .ThenBy(c => c.Id)
+            .ToList());
+
+    public Task<int> ContarUsadosNoJogoAsync(Guid jogoId) =>
+        Task.FromResult(Itens.Count(c => c.JogoUsoId == jogoId));
+
+    public Task AddAsync(CreditoParticipante credito)
+    {
+        Itens.Add(credito);
+        return Task.CompletedTask;
+    }
+
+    public void Update(CreditoParticipante credito) { }
+
+    public void Remove(CreditoParticipante credito) => Itens.Remove(credito);
+
+    public Task SaveChangesAsync() => Task.CompletedTask;
 }

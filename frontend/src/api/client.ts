@@ -1,34 +1,47 @@
 import axios from 'axios';
 import type {
   Alocacao,
+  CancelamentoResponse,
   Checkin,
   Convocado,
   ConvocarParticipantesRequest,
   CopilotoResposta,
+  CreditoDoParticipante,
   CriarSpinRequest,
+  CriarUsuarioRequest,
   CriarVanRequest,
+  CustoJogo,
+  CustoJogoRequest,
   DefinirResponsavelVanRequest,
   DesmarcarPagamento,
   DesmarcarPagamentosResponse,
   ExplicacaoAlocacao,
+  FinancasGeral,
+  FinancasJogo,
   HistoricoChatItem,
   Jogo,
   ListaOficial,
   MarcarPagamentosResponse,
   MoverParticipantesRequest,
   PainelResposta,
+  ParametroFinanceiro,
   ParticipantesLoteRequest,
   PreLista,
   PremiacaoResposta,
   RemoverParticipantesResponse,
+  ResponsavelJogo,
   Rota,
   RotaResumo,
   Sentido,
   SpinAlocado,
+  UsarCreditoResponse,
+  Usuario,
   VanAlocada,
 } from '../types';
 
 const TOKEN_KEY = 'carona.token';
+const PERFIL_KEY = 'carona.perfil';
+const USUARIO_ID_KEY = 'carona.usuarioId';
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:5000',
@@ -38,12 +51,24 @@ export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
 
-export function setToken(token: string): void {
+export function getPerfil(): string | null {
+  return localStorage.getItem(PERFIL_KEY);
+}
+
+export function getUsuarioId(): string | null {
+  return localStorage.getItem(USUARIO_ID_KEY);
+}
+
+export function salvarSessao(token: string, perfil: string, usuarioId: string): void {
   localStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(PERFIL_KEY, perfil);
+  localStorage.setItem(USUARIO_ID_KEY, usuarioId);
 }
 
 export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(PERFIL_KEY);
+  localStorage.removeItem(USUARIO_ID_KEY);
 }
 
 api.interceptors.request.use((config) => {
@@ -183,6 +208,32 @@ export function removerParticipantes(
     .then((response) => response.data);
 }
 
+export function cancelarParticipacao(
+  jogoId: string,
+  participanteId: string,
+  credito: boolean,
+): Promise<CancelamentoResponse> {
+  return api
+    .post<CancelamentoResponse>(`/api/jogos/${jogoId}/participantes/${participanteId}/cancelar`, { credito })
+    .then((response) => response.data);
+}
+
+export function usarCredito(jogoId: string, participanteId: string): Promise<UsarCreditoResponse> {
+  return api
+    .post<UsarCreditoResponse>(`/api/jogos/${jogoId}/pagamentos/${participanteId}/usar-credito`)
+    .then((response) => response.data);
+}
+
+export function cancelarCredito(creditoId: string): Promise<void> {
+  return api.delete(`/api/creditos/${creditoId}`).then(() => undefined);
+}
+
+export function obterCreditoDoParticipante(participanteId: string): Promise<CreditoDoParticipante> {
+  return api
+    .get<CreditoDoParticipante>(`/api/participantes/${participanteId}/credito`)
+    .then((response) => response.data);
+}
+
 export function explicarAlocacao(jogoId: string, rota?: Rota): Promise<ExplicacaoAlocacao> {
   return api
     .post<ExplicacaoAlocacao>(`/api/jogos/${jogoId}/alocacao/explicacao`, rota ? { rota } : {})
@@ -287,4 +338,66 @@ export function obterPremiacao(ano?: number): Promise<PremiacaoResposta> {
   return api
     .get<PremiacaoResposta>('/api/premiacao', { params: ano ? { ano } : undefined })
     .then((response) => response.data);
+}
+
+export function obterResponsavelJogos(): Promise<Jogo[]> {
+  return api.get<Jogo[]>('/api/responsavel/jogos').then((response) => response.data);
+}
+
+export function obterResponsavelJogo(jogoId: string): Promise<ResponsavelJogo> {
+  return api
+    .get<ResponsavelJogo>(`/api/responsavel/jogos/${jogoId}`)
+    .then((response) => response.data);
+}
+
+export function listarUsuarios(): Promise<Usuario[]> {
+  return api.get<Usuario[]>('/api/usuarios').then((response) => response.data);
+}
+
+export function criarUsuario(request: CriarUsuarioRequest): Promise<Usuario> {
+  return api.post<Usuario>('/api/usuarios', request).then((response) => response.data);
+}
+
+export function excluirUsuario(id: string): Promise<void> {
+  return api.delete(`/api/usuarios/${id}`).then(() => undefined);
+}
+
+export function obterFinancas(ano?: number): Promise<FinancasGeral> {
+  return api
+    .get<FinancasGeral>('/api/financas', { params: ano ? { ano } : undefined })
+    .then((response) => response.data);
+}
+
+export function obterFinancasJogo(jogoId: string): Promise<FinancasJogo> {
+  return api.get<FinancasJogo>(`/api/jogos/${jogoId}/financas`).then((response) => response.data);
+}
+
+export function criarCustoJogo(jogoId: string, body: CustoJogoRequest): Promise<CustoJogo> {
+  return api
+    .post<CustoJogo>(`/api/jogos/${jogoId}/financas/custos`, body)
+    .then((response) => response.data);
+}
+
+export function atualizarCustoJogo(
+  jogoId: string,
+  custoId: string,
+  body: CustoJogoRequest,
+): Promise<CustoJogo> {
+  return api
+    .put<CustoJogo>(`/api/jogos/${jogoId}/financas/custos/${custoId}`, body)
+    .then((response) => response.data);
+}
+
+export function excluirCustoJogo(jogoId: string, custoId: string): Promise<void> {
+  return api.delete(`/api/jogos/${jogoId}/financas/custos/${custoId}`).then(() => undefined);
+}
+
+export function obterParametrosFinanceiros(): Promise<ParametroFinanceiro> {
+  return api.get<ParametroFinanceiro>('/api/financas/parametros').then((response) => response.data);
+}
+
+export function atualizarParametrosFinanceiros(
+  body: ParametroFinanceiro,
+): Promise<ParametroFinanceiro> {
+  return api.put<ParametroFinanceiro>('/api/financas/parametros', body).then((response) => response.data);
 }

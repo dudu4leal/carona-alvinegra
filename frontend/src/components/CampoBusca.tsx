@@ -2,9 +2,10 @@ interface Props {
   valor: string;
   onChange: (valor: string) => void;
   placeholder?: string;
+  autoFocus?: boolean;
 }
 
-export default function CampoBusca({ valor, onChange, placeholder }: Props) {
+export default function CampoBusca({ valor, onChange, placeholder, autoFocus }: Props) {
   return (
     <div className="formulario campo-busca">
       <label>
@@ -14,6 +15,7 @@ export default function CampoBusca({ valor, onChange, placeholder }: Props) {
           value={valor}
           placeholder={placeholder ?? 'Pesquisar por nome'}
           autoComplete="off"
+          autoFocus={autoFocus}
           onChange={(event) => onChange(event.target.value)}
         />
       </label>

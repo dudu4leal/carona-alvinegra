@@ -243,7 +243,10 @@ public class JogoService
         if (jogo is null)
             return null;
 
-        jogo.Finalizar(_relogio.GetUtcNow().UtcDateTime);
+        // Postgres guarda timestamptz com precisão de microssegundos: truncar garante que a
+        // resposta da 1ª finalização e a de uma repetição (lida do banco) tenham o mesmo valor.
+        var agoraUtc = _relogio.GetUtcNow().UtcDateTime;
+        jogo.Finalizar(new DateTime(agoraUtc.Ticks - (agoraUtc.Ticks % 10), DateTimeKind.Utc));
 
         _jogos.Update(jogo);
         await _jogos.SaveChangesAsync();

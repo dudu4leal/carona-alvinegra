@@ -133,6 +133,13 @@ public class AlocacaoResponsavelTests
         public Task<List<Alocacao>> GetByJogoAsync(Guid jogoId) =>
             Task.FromResult(Itens.Where(a => a.JogoId == jogoId).ToList());
 
+        public Task<List<Guid>> GetJogoIdsPorResponsavelAsync(Guid participanteId) =>
+            Task.FromResult(Itens
+                .Where(a => a.Vans.Any(v => v.ResponsavelId == participanteId))
+                .Select(a => a.JogoId)
+                .Distinct()
+                .ToList());
+
         public Task RemoveByJogoAsync(Guid jogoId)
         {
             Itens.RemoveAll(a => a.JogoId == jogoId);

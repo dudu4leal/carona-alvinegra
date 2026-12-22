@@ -29,11 +29,11 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(
-                name: "Finalizado",
+                name: "FinalizadoEm",
                 table: "Jogos");
 
             migrationBuilder.DropColumn(
-                name: "FinalizadoEm",
+                name: "Finalizado",
                 table: "Jogos");
         }
     }
