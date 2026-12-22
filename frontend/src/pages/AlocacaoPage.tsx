@@ -132,14 +132,16 @@ function Coluna({
   id,
   dados,
   arrasto,
+  disabled,
   children,
 }: {
   id: string;
   dados: DestinoData;
   arrasto: ArrastoAtivo | null;
+  disabled: boolean;
   children: ReactNode;
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id, data: dados });
+  const { setNodeRef, isOver } = useDroppable({ id, data: dados, disabled });
   const ehOrigem = arrasto?.containerId === id;
   const mesmaRota = arrasto !== null && arrasto.rota === dados.rota;
   // Van/spin aceitam pessoa de outra rota (movimento manual); "Não alocados" é da rota da pessoa.
@@ -186,6 +188,8 @@ export default function AlocacaoPage() {
   const sequencia = useRef(0);
 
   useJogoDaUrl(jogos, jogoId, setJogoId);
+
+  const finalizado = jogos.find((jogo) => jogo.id === jogoId)?.finalizado === true;
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -440,6 +444,10 @@ export default function AlocacaoPage() {
     const ativo = event.active.data.current as OrigemData | undefined;
     setArrasto(null);
 
+    if (finalizado) {
+      return;
+    }
+
     if (!ativo || !event.over) {
       return;
     }
@@ -548,6 +556,8 @@ export default function AlocacaoPage() {
 
         {erro && <p className="erro">{erro}</p>}
 
+        {finalizado && <p className="aviso">Jogo finalizado. Não é possível alterar.</p>}
+
         <div className="formulario">
           <label>
             Jogo
@@ -561,7 +571,7 @@ export default function AlocacaoPage() {
             </select>
           </label>
 
-          <button type="button" onClick={alocar} disabled={!jogoId || processando}>
+          <button type="button" onClick={alocar} disabled={!jogoId || processando || finalizado}>
             {processando ? 'Processando…' : 'Alocar'}
           </button>
         </div>
@@ -581,11 +591,11 @@ export default function AlocacaoPage() {
             </select>
           </label>
 
-          <button type="button" onClick={adicionarVan} disabled={!jogoId || processando}>
+          <button type="button" onClick={adicionarVan} disabled={!jogoId || processando || finalizado}>
             Nova van
           </button>
 
-          <button type="button" onClick={adicionarSpin} disabled={!jogoId || processando}>
+          <button type="button" onClick={adicionarSpin} disabled={!jogoId || processando || finalizado}>
             Nova spin
           </button>
         </div>
@@ -679,6 +689,7 @@ export default function AlocacaoPage() {
                               capacidade: CAPACIDADE_VAN,
                             }}
                             arrasto={arrasto}
+                          disabled={finalizado}
                           >
                             <h4>
                               Van {indice + 1} · {van.ocupacao}/{CAPACIDADE_VAN}
@@ -698,7 +709,7 @@ export default function AlocacaoPage() {
                                       nome={rotuloDoParticipante(participanteId)}
                                       rota={origem ?? rota}
                                       containerId={`van:${van.id}`}
-                                      disabled={processando}
+                                      disabled={processando || finalizado}
                                     >
                                       {origem && origem !== rota && (
                                         <span className="selo selo-rota">{origem}</span>
@@ -744,7 +755,7 @@ export default function AlocacaoPage() {
                               <button
                                 type="button"
                                 onClick={() => salvarResponsavel(van)}
-                                disabled={processando}
+                                disabled={processando || finalizado}
                               >
                                 Salvar
                               </button>
@@ -753,7 +764,7 @@ export default function AlocacaoPage() {
                                 type="button"
                                 className="perigo"
                                 onClick={() => excluirVan(van)}
-                                disabled={processando}
+                                disabled={processando || finalizado}
                               >
                                 Remover van
                               </button>
@@ -772,6 +783,7 @@ export default function AlocacaoPage() {
                             capacidade: CAPACIDADE_SPIN,
                           }}
                           arrasto={arrasto}
+                        disabled={finalizado}
                         >
                           <h4>
                             Spin · {alocacao.spin.ocupacao}/{CAPACIDADE_SPIN}
@@ -791,7 +803,7 @@ export default function AlocacaoPage() {
                                     nome={rotuloDoParticipante(participanteId)}
                                     rota={origem ?? rota}
                                     containerId={`spin:${alocacao.spin!.id}`}
-                                    disabled={processando}
+                                    disabled={processando || finalizado}
                                   >
                                     {origem && origem !== rota && (
                                       <span className="selo selo-rota">{origem}</span>
@@ -807,7 +819,7 @@ export default function AlocacaoPage() {
                               type="button"
                               className="perigo"
                               onClick={() => excluirSpin(alocacao.spin!.id)}
-                              disabled={processando}
+                              disabled={processando || finalizado}
                             >
                               Remover spin
                             </button>
@@ -819,6 +831,7 @@ export default function AlocacaoPage() {
                         id={`fora:${rota}`}
                         dados={{ rota, tipo: 'fora', ocupacao: 0, capacidade: 0 }}
                         arrasto={arrasto}
+                      disabled={finalizado}
                       >
                         <h4>Não alocados</h4>
 
@@ -837,7 +850,7 @@ export default function AlocacaoPage() {
                                   nome={rotuloDoParticipante(participanteId)}
                                   rota={rota}
                                   containerId={`fora:${rota}`}
-                                  disabled={processando}
+                                  disabled={processando || finalizado}
                                 >
                                   <span className="marca">em espera</span>
                                 </PessoaArrastavel>
@@ -849,7 +862,7 @@ export default function AlocacaoPage() {
                                 Grupo {grupoPorId.get(grupoId)?.nome ?? '(removido)'}
                                 <select
                                   value=""
-                                  disabled={processando}
+                                  disabled={processando || finalizado}
                                   onChange={(event) => {
                                     moverPorSeletor(ids, event.target.value);
                                   }}

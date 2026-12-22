@@ -29,6 +29,12 @@ public class ListaOficialServiceTests
         public Task<bool> ExistsByCompeticaoAsync(Guid competicaoId) =>
             Task.FromResult(Jogos.Any(j => j.CompeticaoId == competicaoId));
 
+        public Task<bool> ExistsByEstadioAsync(Guid estadioId) =>
+            Task.FromResult(Jogos.Any(j => j.EstadioId == estadioId));
+
+        public Task<List<int>> GetAnosComJogoFinalizadoAsync() =>
+            Task.FromResult(Jogos.Where(j => j.Finalizado).Select(j => j.Data.Year).Distinct().ToList());
+
         public Task AddAsync(Jogo jogo)
         {
             Jogos.Add(jogo);
@@ -99,6 +105,10 @@ public class ListaOficialServiceTests
         public Task<int> CountByGrupoAsync(Guid grupoId) =>
             Task.FromResult(Participantes.Count(p => p.GrupoId == grupoId));
 
+        public Task<bool> ExistsByCpfAsync(string cpf, Guid? ignorarId) =>
+            Task.FromResult(Participantes.Any(p =>
+                p.Cpf == cpf && (ignorarId == null || p.Id != ignorarId)));
+
         public Task SaveChangesAsync() => Task.CompletedTask;
     }
 
@@ -120,6 +130,7 @@ public class ListaOficialServiceTests
         var jogo = new Jogo(
             new Competicao("Brasileirão 2026", "BR-26"),
             new Adversario("Vasco"),
+            EstadioDeTeste.Criar(),
             new DateTime(2026, 10, 7),
             new TimeOnly(17, 0),
             "Praça 14 bis");
@@ -137,7 +148,7 @@ public class ListaOficialServiceTests
 
         foreach (var nome in nomes)
         {
-            var participante = new Participante(nome, "24999999999", rota, grupo.Id);
+            var participante = new Participante(nome, "24999999999", CpfDeTeste.Valido, rota, grupo.Id);
             grupo.AdicionarParticipante(participante);
             participantes.Participantes.Add(participante);
         }
@@ -173,9 +184,26 @@ public class ListaOficialServiceTests
             "Data: 7-10, Quarta\n" +
             "Saída, 17:00\n" +
             "Embarque: Praça 14 bis ✈️\n" +
+            "Estádio: Maracanã (Rio de Janeiro)\n" +
             "Botafogo x Vasco",
             resposta!.Texto);
         Assert.Contains("Van 1 🚐 🚐 ( Bingen)", resposta.Texto);
+    }
+
+    [Fact]
+    public async Task GerarAsync_JogoLegadoSemEstadio_CabecalhoSemLinhaDeEstadio()
+    {
+        var (service, jogos, alocacoes, participantes) = CriarServico();
+        var jogo = CriarJogo(jogos);
+        EstadioDeTeste.RemoverDoJogo(jogo);
+        var grupo = CriarGrupo(participantes, Rota.Bingen, "Daodock", "Nicolle");
+        alocacoes.Itens.Add(CriarAlocacaoComVan(jogo, grupo, grupo.Participantes.First().Id, Rota.Bingen));
+
+        var resposta = await service.GerarAsync(jogo.Id);
+
+        Assert.NotNull(resposta);
+        Assert.DoesNotContain("Estádio:", resposta!.Texto);
+        Assert.Contains("Embarque: Praça 14 bis ✈️\nBotafogo x Vasco", resposta.Texto);
     }
 
     [Fact]

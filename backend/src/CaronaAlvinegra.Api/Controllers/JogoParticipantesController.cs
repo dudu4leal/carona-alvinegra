@@ -42,4 +42,12 @@ public class JogoParticipantesController : ControllerBase
 
         return NoContent();
     }
+
+    [HttpPost("remover")]
+    public async Task<ActionResult<RemoverParticipantesResponse>> RemoverVarios(
+        Guid jogoId, [FromBody] RemoverParticipantesRequest request)
+    {
+        var resultado = await _service.RemoverVariosAsync(jogoId, request.ParticipanteIds);
+        return resultado is null ? NotFound() : Ok(resultado);
+    }
 }

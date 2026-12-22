@@ -24,6 +24,7 @@ public class CompeticaoServiceTests
         var jogo = new Jogo(
             competicao,
             new Adversario("Vasco"),
+            EstadioDeTeste.Criar(),
             new DateTime(2026, 10, 7),
             new TimeOnly(17, 0),
             "Praça 14 bis");

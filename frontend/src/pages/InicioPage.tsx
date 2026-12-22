@@ -5,7 +5,9 @@ import BarraProgresso from '../components/BarraProgresso';
 import CabecalhoPagina from '../components/CabecalhoPagina';
 import Icone from '../components/Icone';
 import PainelCartao from '../components/PainelCartao';
+import ModalPreLista from '../components/ModalPreLista';
 import { iniciais } from '../lib/iniciais';
+import { baixarPdfVans } from '../lib/pdfVans';
 import type { JogoPainel, PainelResposta, RotaResumo } from '../types';
 
 function formatarDataCurta(valor: string): string {
@@ -46,7 +48,14 @@ function Medalhao({ jogo }: { jogo: JogoPainel }) {
   );
 }
 
-function Heroi({ painel }: { painel: PainelResposta }) {
+interface HeroiProps {
+  painel: PainelResposta;
+  onPreLista: (jogoId: string) => void;
+  onPdfVans: (jogoId: string) => void;
+  gerandoPdf: boolean;
+}
+
+function Heroi({ painel, onPreLista, onPdfVans, gerandoPdf }: HeroiProps) {
   const jogo = painel.proximoJogo;
 
   if (!jogo) {
@@ -76,12 +85,24 @@ function Heroi({ painel }: { painel: PainelResposta }) {
         <span className="selo">{formatarDataSemana(jogo.data)}</span>
         <span className="selo">Saída {jogo.horarioSaida.slice(0, 5)}</span>
         <span className="selo">{jogo.pontoEmbarque}</span>
+        {jogo.estadioNome && <span className="selo">Estádio: {jogo.estadioNome}</span>}
       </div>
 
       <div className="acoes">
         <Link className="botao-link" to={`/alocacao?jogo=${jogo.id}`}>
           Alocação
         </Link>
+        <button type="button" className="botao-link" onClick={() => onPreLista(jogo.id)}>
+          Pré-lista
+        </button>
+        <button
+          type="button"
+          className="botao-link"
+          disabled={gerandoPdf}
+          onClick={() => onPdfVans(jogo.id)}
+        >
+          {gerandoPdf ? 'Gerando…' : 'PDF das vans'}
+        </button>
         <Link className="botao-link" to={`/lista?jogo=${jogo.id}`}>
           Lista oficial
         </Link>
@@ -178,28 +199,6 @@ function Pagamentos({ painel }: { painel: PainelResposta }) {
   );
 }
 
-function Checkin({ painel }: { painel: PainelResposta }) {
-  const jogo = painel.proximoJogo;
-  const { embarcados, total } = painel.checkin;
-
-  return (
-    <PainelCartao
-      titulo="Check-in"
-      icone="embarque"
-      acao={jogo ? <Link to={`/dia-do-jogo?jogo=${jogo.id}`}>Abrir dia do jogo</Link> : undefined}
-    >
-      <div className="kpi">
-        <span className="kpi-valor">
-          {embarcados} de {total}
-        </span>
-        <span className="kpi-rotulo">Embarcados</span>
-      </div>
-      <BarraProgresso valor={embarcados} maximo={total} rotulo="Check-in do próximo jogo" />
-      {!painel.ehDiaDoJogo && <p className="vazio">O check-in começa no dia do jogo.</p>}
-    </PainelCartao>
-  );
-}
-
 function ProximosJogos({ painel }: { painel: PainelResposta }) {
   return (
     <PainelCartao titulo="Próximos jogos" icone="jogos">
@@ -240,6 +239,7 @@ function Cadastros({ cadastros }: { cadastros: PainelResposta['cadastros'] }) {
     { para: '/grupos', valor: cadastros.grupos, rotulo: 'Grupos' },
     { para: '/adversarios', valor: cadastros.adversarios, rotulo: 'Adversários' },
     { para: '/competicoes', valor: cadastros.competicoes, rotulo: 'Competições' },
+    { para: '/estadios', valor: cadastros.estadios, rotulo: 'Estádios' },
   ];
 
   return (
@@ -260,6 +260,8 @@ export default function InicioPage() {
   const [painel, setPainel] = useState<PainelResposta | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
+  const [jogoPreLista, setJogoPreLista] = useState<string | null>(null);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -277,6 +279,23 @@ export default function InicioPage() {
   useEffect(() => {
     void carregar();
   }, [carregar]);
+
+  async function gerarPdfVans(jogoId: string) {
+    if (gerandoPdf) {
+      return;
+    }
+
+    setGerandoPdf(true);
+
+    try {
+      await baixarPdfVans(jogoId);
+      setErro('');
+    } catch (error) {
+      setErro(apiErrorMessage(error));
+    } finally {
+      setGerandoPdf(false);
+    }
+  }
 
   return (
     <section>
@@ -299,15 +318,21 @@ export default function InicioPage() {
       ) : (
         painel && (
           <div className="painel-grid">
-            <Heroi painel={painel} />
+            <Heroi
+              painel={painel}
+              onPreLista={setJogoPreLista}
+              onPdfVans={(jogoId) => void gerarPdfVans(jogoId)}
+              gerandoPdf={gerandoPdf}
+            />
             <OcupacaoPorRota painel={painel} />
             <Pagamentos painel={painel} />
-            <Checkin painel={painel} />
             <ProximosJogos painel={painel} />
             <Cadastros cadastros={painel.cadastros} />
           </div>
         )
       )}
+
+      <ModalPreLista jogoId={jogoPreLista} onFechar={() => setJogoPreLista(null)} />
     </section>
   );
 }

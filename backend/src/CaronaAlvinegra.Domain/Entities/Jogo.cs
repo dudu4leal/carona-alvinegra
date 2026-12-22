@@ -7,17 +7,22 @@ public class Jogo
     public Guid Id { get; private set; }
     public Guid CompeticaoId { get; private set; }
     public Guid AdversarioId { get; private set; }
+    public Guid? EstadioId { get; private set; }
     public Competicao Competicao { get; private set; } = null!;
     public Adversario Adversario { get; private set; } = null!;
+    public Estadio? Estadio { get; private set; }
     public DateTime Data { get; private set; }
     public TimeOnly HorarioSaida { get; private set; }
     public string PontoEmbarque { get; private set; } = string.Empty;
+    public bool Finalizado { get; private set; }
+    public DateTime? FinalizadoEm { get; private set; }
 
     private Jogo() { }
 
     public Jogo(
         Competicao competicao,
         Adversario adversario,
+        Estadio estadio,
         DateTime data,
         TimeOnly horarioSaida,
         string pontoEmbarque)
@@ -25,8 +30,10 @@ public class Jogo
         Id = Guid.NewGuid();
         Competicao = competicao;
         Adversario = adversario;
+        Estadio = estadio;
         CompeticaoId = competicao.Id;
         AdversarioId = adversario.Id;
+        EstadioId = estadio.Id;
         Data = data;
         HorarioSaida = horarioSaida;
         PontoEmbarque = ValidarPontoEmbarque(pontoEmbarque);
@@ -35,14 +42,19 @@ public class Jogo
     public void Atualizar(
         Competicao competicao,
         Adversario adversario,
+        Estadio estadio,
         DateTime data,
         TimeOnly horarioSaida,
         string pontoEmbarque)
     {
+        GarantirAberto();
+
         Competicao = competicao;
         Adversario = adversario;
+        Estadio = estadio;
         CompeticaoId = competicao.Id;
         AdversarioId = adversario.Id;
+        EstadioId = estadio.Id;
         Data = data;
         HorarioSaida = horarioSaida;
         PontoEmbarque = ValidarPontoEmbarque(pontoEmbarque);
@@ -54,5 +66,25 @@ public class Jogo
             throw new DomainException("Ponto de embarque é obrigatório.");
 
         return pontoEmbarque.Trim();
+    }
+
+    /// <summary>Fecha o jogo. Idempotente: repetir preserva o primeiro horário.</summary>
+    public void Finalizar(DateTime finalizadoEmUtc)
+    {
+        if (finalizadoEmUtc.Kind != DateTimeKind.Utc)
+            throw new DomainException("A data de finalização deve ser UTC.");
+
+        if (Finalizado)
+            return;
+
+        Finalizado = true;
+        FinalizadoEm = finalizadoEmUtc;
+    }
+
+    /// <summary>Lança se o jogo já foi finalizado (usada por toda escrita no jogo).</summary>
+    public void GarantirAberto()
+    {
+        if (Finalizado)
+            throw new DomainException("Jogo finalizado. Não é possível alterar.");
     }
 }

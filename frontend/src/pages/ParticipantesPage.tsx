@@ -6,18 +6,20 @@ import { useNavigate } from 'react-router-dom';
 import { api, apiErrorMessage } from '../api/client';
 import CabecalhoOrdenavel from '../components/CabecalhoOrdenavel';
 import SeletorOrdenacao from '../components/SeletorOrdenacao';
+import CampoBusca from '../components/CampoBusca';
+import { useBusca } from '../hooks/useBusca';
+import { formatarCpf, somenteDigitos } from '../lib/cpf';
 import { compararPorNome, useOrdenacao } from '../hooks/useOrdenacao';
+import {
+  CAMPOS_ORDENACAO_PARTICIPANTE,
+  criarComparadorParticipante,
+} from '../lib/ordenacaoParticipante';
+import type { CampoParticipante } from '../lib/ordenacaoParticipante';
 import type { Grupo, Participante, ParticipanteRequest, Rota } from '../types';
 
 const ROTAS: Rota[] = ['Quitandinha', 'Bingen'];
 
-type CampoParticipante = 'nome' | 'rota' | 'grupo';
-
-const CAMPOS_ORDENACAO: { valor: CampoParticipante; label: string }[] = [
-  { valor: 'nome', label: 'Nome' },
-  { valor: 'rota', label: 'Rota' },
-  { valor: 'grupo', label: 'Grupo' },
-];
+const textosDoParticipante = (p: Participante) => [p.nome];
 
 export default function ParticipantesPage() {
   const navigate = useNavigate();
@@ -25,8 +27,10 @@ export default function ParticipantesPage() {
   const [grupos, setGrupos] = useState<Grupo[]>([]);
   const [nome, setNome] = useState('');
   const [whatsApp, setWhatsApp] = useState('');
+  const [cpf, setCpf] = useState('');
   const [rota, setRota] = useState<Rota | ''>('');
   const [grupoId, setGrupoId] = useState('');
+  const [busca, setBusca] = useState('');
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
 
@@ -58,50 +62,22 @@ export default function ParticipantesPage() {
     [grupos],
   );
 
-  const comparar = useCallback(
-    (a: Participante, b: Participante, campo: CampoParticipante) => {
-      switch (campo) {
-        case 'rota':
-          return a.rota.localeCompare(b.rota, 'pt-BR');
-
-        case 'grupo': {
-          const nomeA = a.grupoId ? grupoPorId.get(a.grupoId)?.nome ?? '' : '';
-          const nomeB = b.grupoId ? grupoPorId.get(b.grupoId)?.nome ?? '' : '';
-
-          // Participantes sem grupo vão para o fim na ordem crescente.
-          if (!nomeA && !nomeB) {
-            return 0;
-          }
-
-          if (!nomeA) {
-            return 1;
-          }
-
-          if (!nomeB) {
-            return -1;
-          }
-
-          return nomeA.localeCompare(nomeB, 'pt-BR', { sensitivity: 'base' });
-        }
-
-        case 'nome':
-        default:
-          return compararPorNome(a, b);
-      }
-    },
-    [grupoPorId],
-  );
+  const visiveis = useBusca(participantes, busca, textosDoParticipante);
+  const comparar = useMemo(() => criarComparadorParticipante(grupoPorId), [grupoPorId]);
 
   const { ordenados, campo, direcao, ordenarPor } = useOrdenacao<Participante, CampoParticipante>(
-    participantes,
+    visiveis,
     comparar,
     'nome',
     compararPorNome,
   );
 
+  const termo = busca.trim();
+
   function limpar() {
     setNome('');
     setWhatsApp('');
+    setCpf('');
     setRota('');
     setGrupoId('');
   }
@@ -139,6 +115,7 @@ export default function ParticipantesPage() {
     const payload: ParticipanteRequest = {
       nome,
       whatsApp,
+      cpf,
       rota,
       grupoId: grupoId || null,
     };
@@ -194,6 +171,17 @@ export default function ParticipantesPage() {
         </label>
 
         <label>
+          CPF
+          <input
+            inputMode="numeric"
+            autoComplete="off"
+            value={formatarCpf(cpf)}
+            onChange={(event) => setCpf(somenteDigitos(event.target.value))}
+            required
+          />
+        </label>
+
+        <label>
           Rota
           <select
             value={rota}
@@ -232,8 +220,10 @@ export default function ParticipantesPage() {
         <p className="carregando">Carregando…</p>
       ) : (
         <>
+          <CampoBusca valor={busca} onChange={setBusca} placeholder="Pesquisar por nome" />
+
           <SeletorOrdenacao
-            campos={CAMPOS_ORDENACAO}
+            campos={CAMPOS_ORDENACAO_PARTICIPANTE}
             campoAtivo={campo}
             direcao={direcao}
             onOrdenar={ordenarPor}
@@ -270,7 +260,11 @@ export default function ParticipantesPage() {
             <tbody>
               {ordenados.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="vazio">Nenhum participante cadastrado.</td>
+                  <td colSpan={5} className="vazio">
+                    {participantes.length === 0
+                      ? 'Nenhum participante cadastrado.'
+                      : `Nenhum resultado para "${termo}".`}
+                  </td>
                 </tr>
               )}
 

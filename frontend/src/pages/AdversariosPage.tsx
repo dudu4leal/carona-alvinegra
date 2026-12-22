@@ -1,15 +1,21 @@
 import CabecalhoPagina from '../components/CabecalhoPagina';
-import { useCallback, useEffect, useState } from 'react';
+import CampoBusca from '../components/CampoBusca';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { api, apiErrorMessage } from '../api/client';
+import { useBusca } from '../hooks/useBusca';
+import { compararPorNome } from '../hooks/useOrdenacao';
 import { iniciais } from '../lib/iniciais';
 import type { Adversario } from '../types';
+
+const textosDoAdversario = (a: Adversario) => [a.nome];
 
 export default function AdversariosPage() {
   const navigate = useNavigate();
   const [adversarios, setAdversarios] = useState<Adversario[]>([]);
+  const [busca, setBusca] = useState('');
   const [nome, setNome] = useState('');
   const [mostrandoForm, setMostrandoForm] = useState(false);
   const [erro, setErro] = useState('');
@@ -32,6 +38,9 @@ export default function AdversariosPage() {
   useEffect(() => {
     void carregar();
   }, [carregar]);
+
+  const filtrados = useBusca(adversarios, busca, textosDoAdversario);
+  const visiveis = useMemo(() => [...filtrados].sort(compararPorNome), [filtrados]);
 
   function abrirForm() {
     setNome('');
@@ -118,44 +127,52 @@ export default function AdversariosPage() {
         )
       ) : (
         <>
-          <p className="contagem-cadastros">
-            {adversarios.length} {adversarios.length === 1 ? 'adversário' : 'adversários'}
-          </p>
+          <CampoBusca valor={busca} onChange={setBusca} placeholder="Pesquisar por nome" />
 
-          <ul className="fichas">
-            {adversarios.map((adversario) => (
-              <li key={adversario.id} className="ficha">
-                <div className="ficha-topo">
-                  <span className="medalhao" aria-hidden="true">
-                    {adversario.logo ? (
-                      <img src={adversario.logo} alt="" />
-                    ) : (
-                      iniciais(adversario.nome)
-                    )}
-                  </span>
-                  <strong className="ficha-nome">{adversario.nome}</strong>
-                </div>
+          {visiveis.length > 0 ? (
+            <>
+              <p className="contagem-cadastros">
+                {visiveis.length} {visiveis.length === 1 ? 'adversário' : 'adversários'}
+              </p>
 
-                <div className="ficha-rodape">
-                  <div className="acoes compactas">
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/adversarios/${adversario.id}`)}
-                    >
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      className="perigo"
-                      onClick={() => void excluir(adversario)}
-                    >
-                      Excluir
-                    </button>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
+              <ul className="fichas">
+                {visiveis.map((adversario) => (
+                  <li key={adversario.id} className="ficha">
+                    <div className="ficha-topo">
+                      <span className="medalhao" aria-hidden="true">
+                        {adversario.logo ? (
+                          <img src={adversario.logo} alt="" />
+                        ) : (
+                          iniciais(adversario.nome)
+                        )}
+                      </span>
+                      <strong className="ficha-nome">{adversario.nome}</strong>
+                    </div>
+
+                    <div className="ficha-rodape">
+                      <div className="acoes compactas">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/adversarios/${adversario.id}`)}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          className="perigo"
+                          onClick={() => void excluir(adversario)}
+                        >
+                          Excluir
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="vazio">{`Nenhum resultado para "${busca.trim()}".`}</p>
+          )}
         </>
       )}
     </section>

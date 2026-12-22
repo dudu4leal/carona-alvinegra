@@ -13,6 +13,7 @@ public class PagamentoConfiguration : IEntityTypeConfiguration<Pagamento>
         builder.Property(p => p.ParticipanteId).IsRequired();
         builder.Property(p => p.JogoId).IsRequired();
         builder.Property(p => p.Pago).IsRequired();
+        builder.Property(p => p.PagoEm);
 
         builder.HasOne<Participante>()
             .WithMany()

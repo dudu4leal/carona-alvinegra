@@ -16,9 +16,9 @@ public class PainelService
     private readonly IGrupoRepository _grupos;
     private readonly IAdversarioRepository _adversarios;
     private readonly ICompeticaoRepository _competicoes;
+    private readonly IEstadioRepository _estadios;
     private readonly AlocacaoService _alocacao;
     private readonly ConvocacaoService _convocacao;
-    private readonly CheckinService _checkin;
     private readonly TimeProvider _relogio;
 
     public PainelService(
@@ -27,9 +27,9 @@ public class PainelService
         IGrupoRepository grupos,
         IAdversarioRepository adversarios,
         ICompeticaoRepository competicoes,
+        IEstadioRepository estadios,
         AlocacaoService alocacao,
         ConvocacaoService convocacao,
-        CheckinService checkin,
         TimeProvider relogio)
     {
         _jogos = jogos;
@@ -37,9 +37,9 @@ public class PainelService
         _grupos = grupos;
         _adversarios = adversarios;
         _competicoes = competicoes;
+        _estadios = estadios;
         _alocacao = alocacao;
         _convocacao = convocacao;
-        _checkin = checkin;
         _relogio = relogio;
     }
 
@@ -51,7 +51,7 @@ public class PainelService
         // Jogo.Data é a data de calendário gravada em 00:00 UTC (Lição L3): compara-se a data.
         // FusoBrasilia é o offset (UTC-3): local = UTC + offset.
         var futuros = (await _jogos.GetAllAsync())
-            .Where(jogo => DateOnly.FromDateTime(jogo.Data) >= hojeBrasilia)
+            .Where(jogo => !jogo.Finalizado && DateOnly.FromDateTime(jogo.Data) >= hojeBrasilia)
             .OrderBy(jogo => jogo.Data)
             .ThenBy(jogo => jogo.HorarioSaida)
             .ThenBy(jogo => jogo.Id)
@@ -61,7 +61,8 @@ public class PainelService
             (await _participantes.GetAllAsync()).Count,
             (await _grupos.GetAllAsync()).Count,
             (await _adversarios.GetAllAsync()).Count,
-            (await _competicoes.GetAllAsync()).Count);
+            (await _competicoes.GetAllAsync()).Count,
+            (await _estadios.GetAllAsync()).Count);
 
         var proximo = futuros.FirstOrDefault();
 
@@ -77,14 +78,12 @@ public class PainelService
                 ProximosJogos: new List<JogoPainelResponse>(),
                 Rotas: new List<RotaResumoResponse>(),
                 Convocacao: new PainelConvocacaoResponse(0, 0, 0),
-                Checkin: new PainelCheckinResponse(0, 0),
                 Cadastros: cadastros);
         }
 
         var dias = DateOnly.FromDateTime(proximo.Data).DayNumber - hojeBrasilia.DayNumber;
         var convocados = await _convocacao.ListarAsync(proximo.Id) ?? new List<ConvocadoResponse>();
         var pagos = convocados.Count(convocado => convocado.Pago);
-        var checkins = await _checkin.ListarAsync(proximo.Id) ?? new List<CheckinResponse>();
         var rotas = await _alocacao.ObterResumoAsync(proximo.Id) ?? new List<RotaResumoResponse>();
 
         return new PainelResponse(
@@ -97,7 +96,6 @@ public class PainelService
             ProximosJogos: futuros.Take(MaxProximosJogos).Select(ParaJogo).ToList(),
             Rotas: rotas,
             Convocacao: new PainelConvocacaoResponse(convocados.Count, pagos, convocados.Count - pagos),
-            Checkin: new PainelCheckinResponse(checkins.Count(c => c.Embarcou), convocados.Count),
             Cadastros: cadastros);
     }
 
@@ -111,5 +109,8 @@ public class PainelService
         LogoAdversario.DataUrl(jogo.Adversario),
         jogo.Data,
         jogo.HorarioSaida,
-        jogo.PontoEmbarque);
+        jogo.PontoEmbarque,
+        jogo.Estadio?.Id,
+        jogo.Estadio?.Nome,
+        jogo.Estadio?.Cidade);
 }

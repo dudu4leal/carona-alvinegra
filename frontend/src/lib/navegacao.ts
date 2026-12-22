@@ -13,6 +13,7 @@ export const NAVEGACAO_PRINCIPAL: ItemNav[] = [
   { para: '/pagamentos', label: 'Pagamentos', icone: 'pagamentos' },
   { para: '/lista', label: 'Lista oficial', icone: 'lista' },
   { para: '/dia-do-jogo', label: 'Dia do jogo', icone: 'embarque' },
+  { para: '/premiacao', label: 'Premiação', icone: 'premiacao' },
 ];
 
 export const CADASTROS: ItemNav[] = [
@@ -20,10 +21,11 @@ export const CADASTROS: ItemNav[] = [
   { para: '/participantes', label: 'Participantes', icone: 'participantes' },
   { para: '/adversarios', label: 'Adversários', icone: 'adversarios' },
   { para: '/competicoes', label: 'Competições', icone: 'competicoes' },
+  { para: '/estadios', label: 'Estádios', icone: 'estadios' },
 ];
 
 export const ABAS_MOBILE: ItemNav[] = NAVEGACAO_PRINCIPAL.filter(
-  (item) => item.para !== '/lista' && item.para !== '/dia-do-jogo',
+  (item) => item.para !== '/lista' && item.para !== '/dia-do-jogo' && item.para !== '/premiacao',
 );
 
 const ORDEM_MAIS = [
@@ -33,6 +35,8 @@ const ORDEM_MAIS = [
   '/dia-do-jogo',
   '/adversarios',
   '/competicoes',
+  '/estadios',
+  '/premiacao',
 ];
 
 export const DESTINOS_MAIS: ItemNav[] = ORDEM_MAIS.map(

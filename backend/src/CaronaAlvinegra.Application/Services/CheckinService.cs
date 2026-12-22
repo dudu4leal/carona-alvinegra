@@ -1,6 +1,7 @@
 using CaronaAlvinegra.Application.Dtos;
 using CaronaAlvinegra.Application.Interfaces;
 using CaronaAlvinegra.Domain.Entities;
+using CaronaAlvinegra.Domain.Enums;
 using CaronaAlvinegra.Domain.Exceptions;
 
 namespace CaronaAlvinegra.Application.Services;
@@ -37,10 +38,15 @@ public class CheckinService
             .ToList();
     }
 
-    public async Task<CheckinResponse?> MarcarEmbarqueAsync(Guid jogoId, Guid participanteId)
+    public async Task<CheckinResponse?> MarcarEmbarqueAsync(
+        Guid jogoId, Guid participanteId, SentidoEmbarque sentido)
     {
-        if (await _jogos.GetByIdAsync(jogoId) is null)
+        var jogo = await _jogos.GetByIdAsync(jogoId);
+
+        if (jogo is null)
             return null;
+
+        jogo.GarantirAberto();
 
         if (await _participantes.GetByIdAsync(participanteId) is null)
             return null;
@@ -53,24 +59,33 @@ public class CheckinService
 
         if (checkin is null)
         {
-            checkin = new CheckinEmbarque(participanteId, jogoId, agora);
+            checkin = new CheckinEmbarque(participanteId, jogoId);
             await _checkins.AddAsync(checkin);
         }
         else
         {
-            checkin.Embarcar(agora);
             _checkins.Update(checkin);
         }
+
+        if (sentido == SentidoEmbarque.Ida)
+            checkin.EmbarcarIda(agora);
+        else
+            checkin.EmbarcarVolta(agora);
 
         await _checkins.SaveChangesAsync();
 
         return ParaResponse(checkin);
     }
 
-    public async Task<CheckinResponse?> DesmarcarEmbarqueAsync(Guid jogoId, Guid participanteId)
+    public async Task<CheckinResponse?> DesmarcarEmbarqueAsync(
+        Guid jogoId, Guid participanteId, SentidoEmbarque sentido)
     {
-        if (await _jogos.GetByIdAsync(jogoId) is null)
+        var jogo = await _jogos.GetByIdAsync(jogoId);
+
+        if (jogo is null)
             return null;
+
+        jogo.GarantirAberto();
 
         if (await _participantes.GetByIdAsync(participanteId) is null)
             return null;
@@ -78,9 +93,13 @@ public class CheckinService
         var checkin = await _checkins.GetByParticipanteJogoAsync(participanteId, jogoId);
 
         if (checkin is null)
-            return new CheckinResponse(participanteId, jogoId, false, null);
+            return new CheckinResponse(participanteId, jogoId, false, null, false, null);
 
-        checkin.Desembarcar();
+        if (sentido == SentidoEmbarque.Ida)
+            checkin.DesembarcarIda();
+        else
+            checkin.DesembarcarVolta();
+
         _checkins.Update(checkin);
         await _checkins.SaveChangesAsync();
 
@@ -88,5 +107,11 @@ public class CheckinService
     }
 
     private static CheckinResponse ParaResponse(CheckinEmbarque checkin) =>
-        new(checkin.ParticipanteId, checkin.JogoId, checkin.Embarcou, checkin.HorarioCheckin);
+        new(
+            checkin.ParticipanteId,
+            checkin.JogoId,
+            checkin.EmbarcouIda,
+            checkin.HorarioIda,
+            checkin.EmbarcouVolta,
+            checkin.HorarioVolta);
 }

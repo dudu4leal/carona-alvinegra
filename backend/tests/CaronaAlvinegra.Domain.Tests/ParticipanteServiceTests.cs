@@ -63,6 +63,10 @@ public class ParticipanteServiceTests
         public Task<int> CountByGrupoAsync(Guid grupoId) =>
             Task.FromResult(Participantes.Count(p => p.GrupoId == grupoId));
 
+        public Task<bool> ExistsByCpfAsync(string cpf, Guid? ignorarId) =>
+            Task.FromResult(Participantes.Any(p =>
+                p.Cpf == cpf && (ignorarId == null || p.Id != ignorarId)));
+
         public Task SaveChangesAsync() => Task.CompletedTask;
     }
 
@@ -88,11 +92,12 @@ public class ParticipanteServiceTests
         ParticipanteService service,
         Guid grupoId,
         int quantidade,
-        Rota rota = Rota.Quitandinha)
+        Rota rota = Rota.Quitandinha,
+        int cpfBase = 0)
     {
         for (var i = 1; i <= quantidade; i++)
             await service.CriarAsync(new ParticipanteCreateRequest(
-                $"Torcedor {i}", $"2499999{i:0000}", rota, grupoId));
+                $"Torcedor {i}", $"2499999{i:0000}", rota, grupoId, CpfDeTeste.Gerar(cpfBase + i)));
     }
 
     [Fact]
@@ -115,7 +120,7 @@ public class ParticipanteServiceTests
 
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
             service.CriarAsync(new ParticipanteCreateRequest(
-                "Excedente", "24999999999", Rota.Quitandinha, grupo.Id)));
+                "Excedente", "24999999999", Rota.Quitandinha, grupo.Id, CpfDeTeste.Gerar(99))));
 
         Assert.Contains("capacidade máxima", ex.Message);
     }
@@ -126,7 +131,7 @@ public class ParticipanteServiceTests
         var (service, _, _) = CriarServico();
 
         var response = await service.CriarAsync(new ParticipanteCreateRequest(
-            "Jones", "24999999999", Rota.Bingen, null));
+            "Jones", "24999999999", Rota.Bingen, null, CpfDeTeste.Valido));
 
         Assert.Null(response.GrupoId);
         Assert.Equal(Rota.Bingen, response.Rota);
@@ -140,7 +145,7 @@ public class ParticipanteServiceTests
 
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
             service.CriarAsync(new ParticipanteCreateRequest(
-                "Jones", "24999999999", Rota.Bingen, grupo.Id)));
+                "Jones", "24999999999", Rota.Bingen, grupo.Id, CpfDeTeste.Valido)));
 
         Assert.Contains("Rota do participante", ex.Message);
         Assert.Empty(participantes.Participantes);
@@ -153,7 +158,7 @@ public class ParticipanteServiceTests
         var origem = CriarGrupo(grupos, "Origem");
         var destino = CriarGrupo(grupos, "Destino");
         await PreencherGrupo(service, origem.Id, 1);
-        await PreencherGrupo(service, destino.Id, Grupo.CapacidadeMaxima);
+        await PreencherGrupo(service, destino.Id, Grupo.CapacidadeMaxima, cpfBase: 100);
 
         var participante = participantes.Participantes.First(p => p.GrupoId == origem.Id);
 
@@ -161,7 +166,7 @@ public class ParticipanteServiceTests
             service.AtualizarAsync(
                 participante.Id,
                 new ParticipanteUpdateRequest(
-                    participante.Nome, participante.WhatsApp, participante.Rota, destino.Id)));
+                    participante.Nome, participante.WhatsApp, participante.Rota, destino.Id, participante.Cpf!)));
 
         Assert.Contains("capacidade máxima", ex.Message);
     }
@@ -173,7 +178,7 @@ public class ParticipanteServiceTests
 
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
             service.CriarAsync(new ParticipanteCreateRequest(
-                "Jones", "24999999999", Rota.Quitandinha, Guid.NewGuid())));
+                "Jones", "24999999999", Rota.Quitandinha, Guid.NewGuid(), CpfDeTeste.Valido)));
 
         Assert.Contains("Grupo não encontrado", ex.Message);
     }
@@ -190,7 +195,7 @@ public class ParticipanteServiceTests
         var atualizado = await service.AtualizarAsync(
             participante.Id,
             new ParticipanteUpdateRequest(
-                "Nome Atualizado", participante.WhatsApp, participante.Rota, grupo.Id));
+                "Nome Atualizado", participante.WhatsApp, participante.Rota, grupo.Id, participante.Cpf!));
 
         Assert.NotNull(atualizado);
         Assert.Equal("Nome Atualizado", atualizado!.Nome);
@@ -203,11 +208,86 @@ public class ParticipanteServiceTests
         var participantes = new FakeParticipanteRepository();
         var grupo = CriarGrupo(grupos);
         participantes.Participantes.Add(
-            new Participante("Jones", "24999999999", Rota.Quitandinha, grupo.Id));
+            new Participante("Jones", "24999999999", CpfDeTeste.Valido, Rota.Quitandinha, grupo.Id));
         var service = new GrupoService(grupos, participantes);
 
         var resultado = await service.ExcluirAsync(grupo.Id);
 
         Assert.Equal(ExclusaoResult.Conflito, resultado);
+    }
+
+    [Fact]
+    public async Task CriarAsync_CpfJaCadastrado_LancaDomainException()
+    {
+        var (service, _, participantes) = CriarServico();
+
+        await service.CriarAsync(new ParticipanteCreateRequest(
+            "Jones", "24999999999", Rota.Quitandinha, null, "52998224725"));
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.CriarAsync(new ParticipanteCreateRequest(
+                "Outro", "24999999998", Rota.Quitandinha, null, "52998224725")));
+
+        Assert.Equal("CPF já cadastrado.", ex.Message);
+        Assert.Single(participantes.Participantes);
+    }
+
+    [Fact]
+    public async Task CriarAsync_DevolveCpfComOnzeDigitos()
+    {
+        var (service, _, _) = CriarServico();
+
+        var response = await service.CriarAsync(new ParticipanteCreateRequest(
+            "Jones", "24999999999", Rota.Quitandinha, null, "529.982.247-25"));
+
+        Assert.Equal("52998224725", response.Cpf);
+    }
+
+    [Fact]
+    public async Task AtualizarAsync_MantendoProprioCpf_Salva()
+    {
+        var (service, _, _) = CriarServico();
+        var criado = await service.CriarAsync(new ParticipanteCreateRequest(
+            "Jones", "24999999999", Rota.Quitandinha, null, "52998224725"));
+
+        var atualizado = await service.AtualizarAsync(
+            criado.Id,
+            new ParticipanteUpdateRequest(
+                "Jones II", "24999999999", Rota.Quitandinha, null, "52998224725"));
+
+        Assert.NotNull(atualizado);
+        Assert.Equal("Jones II", atualizado!.Nome);
+        Assert.Equal("52998224725", atualizado.Cpf);
+    }
+
+    [Fact]
+    public async Task AtualizarAsync_CpfDeOutroParticipante_LancaDomainException()
+    {
+        var (service, _, _) = CriarServico();
+        var jones = await service.CriarAsync(new ParticipanteCreateRequest(
+            "Jones", "24999999999", Rota.Quitandinha, null, "52998224725"));
+        await service.CriarAsync(new ParticipanteCreateRequest(
+            "Outro", "24999999998", Rota.Quitandinha, null, CpfDeTeste.Gerar(7)));
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.AtualizarAsync(
+                jones.Id,
+                new ParticipanteUpdateRequest(
+                    "Jones", "24999999999", Rota.Quitandinha, null, CpfDeTeste.Gerar(7))));
+
+        Assert.Equal("CPF já cadastrado.", ex.Message);
+    }
+
+    [Fact]
+    public async Task CriarAsync_CpfInvalido_LancaAntesDaChecagemDeDuplicidade()
+    {
+        var (service, _, participantes) = CriarServico();
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.CriarAsync(new ParticipanteCreateRequest(
+                "Jones", "24999999999", Rota.Quitandinha, null, "52998224724")));
+
+        Assert.Equal("CPF inválido.", ex.Message);
+        Assert.Empty(participantes.Participantes);
     }
 }

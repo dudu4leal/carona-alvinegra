@@ -1,5 +1,6 @@
 using CaronaAlvinegra.Domain.Entities;
 using CaronaAlvinegra.Domain.Enums;
+using CaronaAlvinegra.Domain.Exceptions;
 
 namespace CaronaAlvinegra.Domain.Tests;
 
@@ -229,7 +230,7 @@ public class AlocacaoServiceTests
 
         // Pago, mas fora da convocação: não pode entrar na alocação.
         var pagamentoFora = new Pagamento(fora.Participantes.First().Id, jogo.Id);
-        pagamentoFora.MarcarPago();
+        pagamentoFora.MarcarPago(new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc));
         c.Pagamentos.Pagamentos.Add(pagamentoFora);
 
         var resultado = await c.Service.AlocarJogoAsync(jogo.Id);
@@ -259,5 +260,36 @@ public class AlocacaoServiceTests
         var alocacao = Assert.Single(resultado!);
         Assert.NotNull(alocacao.Spin);
         Assert.Equal(2, alocacao.Spin!.Ocupacao);
+    }
+
+    [Fact]
+    public async Task AlocarJogoAsync_JogoFinalizado_LancaDomainException()
+    {
+        var c = new CenarioAlocacao();
+        var jogo = c.CriarJogo();
+        var grupo = c.CriarGrupo(2);
+        c.Pagar(jogo, grupo);
+        JogoDeTeste.Finalizar(jogo);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() => c.Service.AlocarJogoAsync(jogo.Id));
+
+        Assert.Equal("Jogo finalizado. Não é possível alterar.", ex.Message);
+        Assert.Empty(c.Alocacoes.Itens);
+    }
+
+    [Fact]
+    public async Task ObterAsync_JogoFinalizado_ContinuaRetornandoAlocacao()
+    {
+        var c = new CenarioAlocacao();
+        var jogo = c.CriarJogo();
+        var grupo = c.CriarGrupo(2);
+        c.Pagar(jogo, grupo);
+        await c.Service.AlocarJogoAsync(jogo.Id);
+        JogoDeTeste.Finalizar(jogo);
+
+        var resultado = await c.Service.ObterAsync(jogo.Id);
+
+        Assert.NotNull(resultado);
+        Assert.Single(resultado!);
     }
 }

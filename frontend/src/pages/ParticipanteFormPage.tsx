@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { api, apiErrorMessage } from '../api/client';
+import { formatarCpf, somenteDigitos } from '../lib/cpf';
 import type { Grupo, Participante, ParticipanteRequest, Rota } from '../types';
 
 const ROTAS: Rota[] = ['Quitandinha', 'Bingen'];
@@ -12,6 +13,7 @@ export default function ParticipanteFormPage() {
   const navigate = useNavigate();
   const [nome, setNome] = useState('');
   const [whatsApp, setWhatsApp] = useState('');
+  const [cpf, setCpf] = useState('');
   const [rota, setRota] = useState<Rota | ''>('');
   const [grupoId, setGrupoId] = useState('');
   const [grupos, setGrupos] = useState<Grupo[]>([]);
@@ -41,6 +43,7 @@ export default function ParticipanteFormPage() {
 
         setNome(participanteRes.data.nome);
         setWhatsApp(participanteRes.data.whatsApp);
+        setCpf(participanteRes.data.cpf ?? '');
         setRota(participanteRes.data.rota);
         setGrupoId(participanteRes.data.grupoId ?? '');
         setGrupos(gruposRes.data);
@@ -91,6 +94,7 @@ export default function ParticipanteFormPage() {
     const payload: ParticipanteRequest = {
       nome,
       whatsApp,
+      cpf,
       rota,
       grupoId: grupoId || null,
     };
@@ -138,6 +142,17 @@ export default function ParticipanteFormPage() {
               type="tel"
               value={whatsApp}
               onChange={(event) => setWhatsApp(event.target.value)}
+              required
+            />
+          </label>
+
+          <label>
+            CPF
+            <input
+              inputMode="numeric"
+              autoComplete="off"
+              value={formatarCpf(cpf)}
+              onChange={(event) => setCpf(somenteDigitos(event.target.value))}
               required
             />
           </label>

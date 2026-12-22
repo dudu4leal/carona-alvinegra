@@ -1,11 +1,12 @@
 import axios from 'axios';
 import { apiErrorMessage, desembarcar, embarcar } from '../api/client';
-import type { Checkin } from '../types';
+import type { Checkin, Sentido } from '../types';
 
 export interface ItemFilaCheckin {
   id: string;
   jogoId: string;
   participanteId: string;
+  sentido: Sentido;
   acao: 'embarcar' | 'desembarcar';
   criadoEm: string;
 }
@@ -84,10 +85,11 @@ export async function sincronizarFila(): Promise<ResultadoFlush> {
       const item = lerFila()[0];
 
       try {
+        const sentido = item.sentido ?? 'ida';
         const resposta =
           item.acao === 'embarcar'
-            ? await embarcar(item.jogoId, item.participanteId)
-            : await desembarcar(item.jogoId, item.participanteId);
+            ? await embarcar(item.jogoId, item.participanteId, sentido)
+            : await desembarcar(item.jogoId, item.participanteId, sentido);
 
         removerItem(item.id);
         confirmados.push(resposta);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { api, apiErrorMessage, obterAlocacao, obterResumo } from '../api/client';
+import { baixarPdfVans } from '../lib/pdfVans';
 import type { Alocacao, Grupo, Jogo, Participante, Rota, RotaResumo } from '../types';
 
 const ROTAS: Rota[] = ['Quitandinha', 'Bingen'];
@@ -19,6 +20,7 @@ export default function JogoVansPage() {
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [naoEncontrado, setNaoEncontrado] = useState(false);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
 
   const carregar = useCallback(async () => {
     if (!id) {
@@ -111,6 +113,23 @@ export default function JogoVansPage() {
     );
   }
 
+  async function gerarPdf() {
+    if (!id || gerandoPdf) {
+      return;
+    }
+
+    setGerandoPdf(true);
+
+    try {
+      await baixarPdfVans(id);
+      setErro('');
+    } catch (error) {
+      setErro(apiErrorMessage(error));
+    } finally {
+      setGerandoPdf(false);
+    }
+  }
+
   return (
     <section>
       <h1>Vans do jogo</h1>
@@ -122,12 +141,16 @@ export default function JogoVansPage() {
           <strong>
             {jogo?.competicaoCodigo} — {jogo?.adversarioNome}
           </strong>
+          {jogo?.estadioNome && ` · Estádio: ${jogo.estadioNome} (${jogo.estadioCidade})`}
         </p>
         <button type="button" onClick={() => navigate('/jogos')}>
           Voltar
         </button>
         <button type="button" onClick={() => navigate('/alocacao')}>
           Editar alocação
+        </button>
+        <button type="button" onClick={() => void gerarPdf()} disabled={gerandoPdf}>
+          {gerandoPdf ? 'Gerando…' : 'Gerar PDF'}
         </button>
       </div>
 
@@ -158,12 +181,12 @@ export default function JogoVansPage() {
                       {van.motorista ? ` · Motorista: ${van.motorista}` : ''}
                     </h3>
                     <ol>
-                      {van.participanteIds.map((participanteId, posicao) => {
+                      {van.participanteIds.map((participanteId) => {
                         const origem = rotaDeOrigem(participanteId, rota);
 
                         return (
                           <li key={participanteId}>
-                            {posicao + 1}. {rotulo(participanteId)}
+                            {rotulo(participanteId)}
                             {origem && <span className="selo selo-rota">{origem}</span>}
                             {participanteId === van.responsavelId ? ' (Resp)' : ''}
                           </li>
@@ -182,12 +205,12 @@ export default function JogoVansPage() {
                     Spin · {alocacao.spin.ocupacao}/{CAPACIDADE_SPIN}
                   </h3>
                   <ol>
-                    {alocacao.spin.participanteIds.map((participanteId, posicao) => {
+                    {alocacao.spin.participanteIds.map((participanteId) => {
                       const origem = rotaDeOrigem(participanteId, rota);
 
                       return (
                         <li key={participanteId}>
-                          {posicao + 1}. {rotulo(participanteId)}
+                          {rotulo(participanteId)}
                           {origem && <span className="selo selo-rota">{origem}</span>}
                         </li>
                       );

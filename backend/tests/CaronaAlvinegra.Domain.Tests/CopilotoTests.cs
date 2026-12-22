@@ -418,6 +418,7 @@ public class CopilotoTests
         var anterior = new Jogo(
             ia.Base.Competicao,
             ia.Base.Adversario,
+            ia.Base.Estadio,
             jogo.Data.AddDays(-7),
             new TimeOnly(17, 0),
             "Praça 14 bis");

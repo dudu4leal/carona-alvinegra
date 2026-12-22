@@ -42,8 +42,12 @@ public class AlocacaoService
 
     public async Task<List<AlocacaoResponse>?> AlocarJogoAsync(Guid jogoId)
     {
-        if (await _jogos.GetByIdAsync(jogoId) is null)
+        var jogo = await _jogos.GetByIdAsync(jogoId);
+
+        if (jogo is null)
             return null;
+
+        jogo.GarantirAberto();
 
         var unidades = await ConstruirUnidadesAsync(jogoId);
         var pagantes = await ObterPagantesAsync(jogoId);
@@ -127,8 +131,12 @@ public class AlocacaoService
 
     public async Task<VanAlocadaResponse?> CriarVanAsync(Guid jogoId, Rota rota)
     {
-        if (await _jogos.GetByIdAsync(jogoId) is null)
+        var jogo = await _jogos.GetByIdAsync(jogoId);
+
+        if (jogo is null)
             return null;
+
+        jogo.GarantirAberto();
 
         var alocacoes = await _alocacoes.GetByJogoAsync(jogoId);
         var alocacao = alocacoes.FirstOrDefault(a => a.Rota == rota);
@@ -150,8 +158,12 @@ public class AlocacaoService
 
     public async Task<bool?> RemoverVanAsync(Guid jogoId, Guid vanId)
     {
-        if (await _jogos.GetByIdAsync(jogoId) is null)
+        var jogo = await _jogos.GetByIdAsync(jogoId);
+
+        if (jogo is null)
             return null;
+
+        jogo.GarantirAberto();
 
         var alocacoes = await _alocacoes.GetByJogoAsync(jogoId);
         var alocacao = alocacoes.FirstOrDefault(a => a.Vans.Any(v => v.Id == vanId));
@@ -167,8 +179,12 @@ public class AlocacaoService
 
     public async Task<SpinAlocadoResponse?> CriarSpinAsync(Guid jogoId, Rota rota)
     {
-        if (await _jogos.GetByIdAsync(jogoId) is null)
+        var jogo = await _jogos.GetByIdAsync(jogoId);
+
+        if (jogo is null)
             return null;
+
+        jogo.GarantirAberto();
 
         var alocacoes = await _alocacoes.GetByJogoAsync(jogoId);
         var alocacao = alocacoes.FirstOrDefault(a => a.Rota == rota);
@@ -193,8 +209,12 @@ public class AlocacaoService
 
     public async Task<bool?> RemoverSpinAsync(Guid jogoId, Guid spinId)
     {
-        if (await _jogos.GetByIdAsync(jogoId) is null)
+        var jogo = await _jogos.GetByIdAsync(jogoId);
+
+        if (jogo is null)
             return null;
+
+        jogo.GarantirAberto();
 
         var alocacoes = await _alocacoes.GetByJogoAsync(jogoId);
         var alocacao = alocacoes.FirstOrDefault(a => a.Spin?.Id == spinId);
@@ -210,8 +230,12 @@ public class AlocacaoService
 
     public async Task<List<AlocacaoResponse>?> MoverAsync(Guid jogoId, MoverParticipantesRequest request)
     {
-        if (await _jogos.GetByIdAsync(jogoId) is null)
+        var jogo = await _jogos.GetByIdAsync(jogoId);
+
+        if (jogo is null)
             return null;
+
+        jogo.GarantirAberto();
 
         var ids = (request.ParticipanteIds ?? new List<Guid>()).Distinct().ToList();
 
@@ -286,6 +310,13 @@ public class AlocacaoService
     public async Task<VanAlocadaResponse?> DefinirResponsavelVanAsync(
         Guid jogoId, Guid vanId, string motorista, Guid responsavelId)
     {
+        var jogo = await _jogos.GetByIdAsync(jogoId);
+
+        if (jogo is null)
+            return null;
+
+        jogo.GarantirAberto();
+
         var alocacoes = await _alocacoes.GetByJogoAsync(jogoId);
         var alocacao = alocacoes.FirstOrDefault(a => a.Vans.Any(v => v.Id == vanId));
 

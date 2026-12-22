@@ -1,4 +1,5 @@
 using System.Net;
+using CaronaAlvinegra.Application.Dtos;
 using CaronaAlvinegra.Application.Interfaces;
 using CaronaAlvinegra.Application.Services;
 using CaronaAlvinegra.Domain.Entities;
@@ -6,6 +7,50 @@ using CaronaAlvinegra.Domain.Enums;
 using CaronaAlvinegra.Domain.Services;
 
 namespace CaronaAlvinegra.Domain.Tests;
+
+internal static class CpfDeTeste
+{
+    public const string Valido = "52998224725";
+
+    /// <summary>CPF válido determinístico a partir dos 9 primeiros dígitos (base9 1..999999999).</summary>
+    public static string Gerar(int base9)
+    {
+        var baseDez = base9.ToString("D9");
+        var soma1 = 0;
+
+        for (var i = 0; i < 9; i++)
+            soma1 += (baseDez[i] - '0') * (10 - i);
+
+        var resto1 = soma1 % 11;
+        var dv1 = resto1 < 2 ? 0 : 11 - resto1;
+        var baseOnze = baseDez + dv1;
+        var soma2 = 0;
+
+        for (var i = 0; i < 10; i++)
+            soma2 += (baseOnze[i] - '0') * (11 - i);
+
+        var resto2 = soma2 % 11;
+        var dv2 = resto2 < 2 ? 0 : 11 - resto2;
+
+        return baseOnze + dv2;
+    }
+}
+
+internal static class EstadioDeTeste
+{
+    public const string NomePadrao = "Maracanã";
+    public const string CidadePadrao = "Rio de Janeiro";
+
+    public static Estadio Criar(string nome = NomePadrao, string cidade = CidadePadrao) =>
+        new(nome, cidade);
+
+    /// <summary>Jogo legado (anterior ao Spec 350) tem Estadio/EstadioId nulos no banco.</summary>
+    public static void RemoverDoJogo(Jogo jogo)
+    {
+        typeof(Jogo).GetProperty(nameof(Jogo.Estadio))!.SetValue(jogo, null);
+        typeof(Jogo).GetProperty(nameof(Jogo.EstadioId))!.SetValue(jogo, null);
+    }
+}
 
 internal sealed class FakeGrupoRepository : IGrupoRepository
 {
@@ -60,7 +105,18 @@ internal sealed class FakeParticipanteRepository : IParticipanteRepository
     public Task<int> CountByGrupoAsync(Guid grupoId) =>
         Task.FromResult(Participantes.Count(p => p.GrupoId == grupoId));
 
+    public Task<bool> ExistsByCpfAsync(string cpf, Guid? ignorarId) =>
+        Task.FromResult(Participantes.Any(p =>
+            p.Cpf == cpf && (ignorarId == null || p.Id != ignorarId)));
+
     public Task SaveChangesAsync() => Task.CompletedTask;
+}
+
+internal static class JogoDeTeste
+{
+    public static readonly DateTime FinalizadoEm = new(2026, 10, 7, 15, 0, 0, DateTimeKind.Utc);
+
+    public static void Finalizar(Jogo jogo) => jogo.Finalizar(FinalizadoEm);
 }
 
 internal sealed class FakeJogoRepository : IJogoRepository
@@ -77,6 +133,12 @@ internal sealed class FakeJogoRepository : IJogoRepository
 
     public Task<bool> ExistsByCompeticaoAsync(Guid competicaoId) =>
         Task.FromResult(Jogos.Any(j => j.CompeticaoId == competicaoId));
+
+    public Task<bool> ExistsByEstadioAsync(Guid estadioId) =>
+        Task.FromResult(Jogos.Any(j => j.EstadioId == estadioId));
+
+    public Task<List<int>> GetAnosComJogoFinalizadoAsync() =>
+        Task.FromResult(Jogos.Where(j => j.Finalizado).Select(j => j.Data.Year).Distinct().ToList());
 
     public Task AddAsync(Jogo jogo)
     {
@@ -114,6 +176,35 @@ internal sealed class FakeAdversarioRepository : IAdversarioRepository
     public void Update(Adversario adversario) { }
 
     public void Remove(Adversario adversario) => Adversarios.Remove(adversario);
+
+    public Task SaveChangesAsync() => Task.CompletedTask;
+}
+
+internal sealed class FakeEstadioRepository : IEstadioRepository
+{
+    public List<Estadio> Estadios { get; } = new();
+
+    public Task<Estadio?> GetByIdAsync(Guid id) =>
+        Task.FromResult(Estadios.FirstOrDefault(e => e.Id == id));
+
+    public Task<List<Estadio>> GetAllAsync() =>
+        Task.FromResult(Estadios.OrderBy(e => e.Nome).ThenBy(e => e.Cidade).ToList());
+
+    public Task<bool> ExistsByNomeCidadeAsync(string nome, string cidade, Guid? ignorarId = null) =>
+        Task.FromResult(Estadios.Any(e =>
+            e.Nome.ToLower() == nome.ToLower() &&
+            e.Cidade.ToLower() == cidade.ToLower() &&
+            (ignorarId == null || e.Id != ignorarId)));
+
+    public Task AddAsync(Estadio estadio)
+    {
+        Estadios.Add(estadio);
+        return Task.CompletedTask;
+    }
+
+    public void Update(Estadio estadio) { }
+
+    public void Remove(Estadio estadio) => Estadios.Remove(estadio);
 
     public Task SaveChangesAsync() => Task.CompletedTask;
 }
@@ -185,6 +276,10 @@ internal sealed class FakeCheckinEmbarqueRepository : ICheckinEmbarqueRepository
         Task.FromResult(Checkins.Where(c => c.JogoId == jogoId).ToList());
 
     public Task<List<CheckinEmbarque>> GetAllAsync() => Task.FromResult(Checkins.ToList());
+
+    // Não usado pelos testes de check-in; a premiação tem fake próprio (PremiacaoServiceTests).
+    public Task<List<PartidaContagem>> ContarPartidasPorAnoAsync(int ano) =>
+        Task.FromResult(new List<PartidaContagem>());
 
     public Task AddAsync(CheckinEmbarque checkin)
     {
@@ -274,6 +369,7 @@ internal sealed class CenarioAlocacao
     public FakeCheckinEmbarqueRepository Checkins { get; } = new();
     public Competicao Competicao { get; } = new("Brasileirão 2026", "BR-26");
     public Adversario Adversario { get; } = new("Vasco");
+    public Estadio Estadio { get; } = EstadioDeTeste.Criar();
     public AlocacaoService Service { get; }
 
     public CenarioAlocacao()
@@ -294,6 +390,7 @@ internal sealed class CenarioAlocacao
         var jogo = new Jogo(
             Competicao,
             Adversario,
+            Estadio,
             DateTime.Now.AddDays(7).Date,
             new TimeOnly(17, 0),
             "Praça 14 bis");
@@ -308,7 +405,7 @@ internal sealed class CenarioAlocacao
 
         for (var i = 0; i < quantidade; i++)
         {
-            var participante = new Participante($"P{i}", $"2499999{i:0000}", rota, grupo.Id);
+            var participante = new Participante($"P{i}", $"2499999{i:0000}", CpfDeTeste.Gerar(i + 1), rota, grupo.Id);
             grupo.AdicionarParticipante(participante);
             Participantes.Participantes.Add(participante);
         }
@@ -319,7 +416,7 @@ internal sealed class CenarioAlocacao
 
     public Participante CriarSolo(Rota rota = Rota.Quitandinha)
     {
-        var participante = new Participante($"Solo {Guid.NewGuid():N}", "24999999999", rota);
+        var participante = new Participante($"Solo {Guid.NewGuid():N}", "24999999999", CpfDeTeste.Valido, rota);
         Participantes.Participantes.Add(participante);
         return participante;
     }
@@ -347,7 +444,7 @@ internal sealed class CenarioAlocacao
         foreach (var id in ids)
         {
             var pagamento = new Pagamento(id, jogo.Id);
-            pagamento.MarcarPago();
+            pagamento.MarcarPago(new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc));
             Pagamentos.Pagamentos.Add(pagamento);
         }
     }

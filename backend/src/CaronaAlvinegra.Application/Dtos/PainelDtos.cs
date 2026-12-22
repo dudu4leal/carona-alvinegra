@@ -10,13 +10,14 @@ public record JogoPainelResponse(
     string? AdversarioLogo,
     DateTime Data,
     TimeOnly HorarioSaida,
-    string PontoEmbarque);
+    string PontoEmbarque,
+    Guid? EstadioId,
+    string? EstadioNome,
+    string? EstadioCidade);
 
 public record PainelConvocacaoResponse(int Total, int Pagos, int NaoPagos);
 
-public record PainelCheckinResponse(int Embarcados, int Total);
-
-public record PainelCadastrosResponse(int Participantes, int Grupos, int Adversarios, int Competicoes);
+public record PainelCadastrosResponse(int Participantes, int Grupos, int Adversarios, int Competicoes, int Estadios);
 
 public record PainelResponse(
     DateTime AgoraUtc,
@@ -28,5 +29,4 @@ public record PainelResponse(
     List<JogoPainelResponse> ProximosJogos,
     List<RotaResumoResponse> Rotas,
     PainelConvocacaoResponse Convocacao,
-    PainelCheckinResponse Checkin,
     PainelCadastrosResponse Cadastros);

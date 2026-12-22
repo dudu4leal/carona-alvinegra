@@ -10,3 +10,5 @@ public record ConvocadoResponse(
     bool Pago);
 
 public record ConvocarParticipantesRequest(List<Guid> ParticipanteIds);
+public record RemoverParticipantesRequest(List<Guid> ParticipanteIds);
+public record RemoverParticipantesResponse(int Removidos, int MantidosPorPago);

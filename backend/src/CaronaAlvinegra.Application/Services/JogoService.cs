@@ -10,15 +10,21 @@ public class JogoService
     private readonly IJogoRepository _jogos;
     private readonly ICompeticaoRepository _competicoes;
     private readonly IAdversarioRepository _adversarios;
+    private readonly IEstadioRepository _estadios;
+    private readonly TimeProvider _relogio;
 
     public JogoService(
         IJogoRepository jogos,
         ICompeticaoRepository competicoes,
-        IAdversarioRepository adversarios)
+        IAdversarioRepository adversarios,
+        IEstadioRepository estadios,
+        TimeProvider relogio)
     {
         _jogos = jogos;
         _competicoes = competicoes;
         _adversarios = adversarios;
+        _estadios = estadios;
+        _relogio = relogio;
     }
 
     public async Task<JogoResponse> CriarAsync(JogoCreateRequest request)
@@ -27,10 +33,13 @@ public class JogoService
             ?? throw new DomainException("Competição não encontrada.");
         var adversario = await _adversarios.GetByIdAsync(request.AdversarioId)
             ?? throw new DomainException("Adversário não encontrado.");
+        var estadio = await _estadios.GetByIdAsync(request.EstadioId)
+            ?? throw new DomainException("Estádio não encontrado.");
 
         var jogo = new Jogo(
             competicao,
             adversario,
+            estadio,
             NormalizarData(request.Data),
             request.HorarioSaida,
             request.PontoEmbarque);
@@ -60,14 +69,19 @@ public class JogoService
         if (jogo is null)
             return null;
 
+        jogo.GarantirAberto();
+
         var competicao = await _competicoes.GetByIdAsync(request.CompeticaoId)
             ?? throw new DomainException("Competição não encontrada.");
         var adversario = await _adversarios.GetByIdAsync(request.AdversarioId)
             ?? throw new DomainException("Adversário não encontrado.");
+        var estadio = await _estadios.GetByIdAsync(request.EstadioId)
+            ?? throw new DomainException("Estádio não encontrado.");
 
         jogo.Atualizar(
             competicao,
             adversario,
+            estadio,
             NormalizarData(request.Data),
             request.HorarioSaida,
             request.PontoEmbarque);
@@ -85,10 +99,30 @@ public class JogoService
         if (jogo is null)
             return false;
 
+        jogo.GarantirAberto();
+
         _jogos.Remove(jogo);
         await _jogos.SaveChangesAsync();
 
         return true;
+    }
+
+    public async Task<JogoResponse?> FinalizarAsync(Guid id)
+    {
+        var jogo = await _jogos.GetByIdAsync(id);
+
+        if (jogo is null)
+            return null;
+
+        // Postgres guarda timestamptz com precisão de microssegundos: truncar aqui garante que a
+        // resposta da 1ª finalização e a de uma repetição (lida do banco) tenham o mesmo valor.
+        var agoraUtc = _relogio.GetUtcNow().UtcDateTime;
+        jogo.Finalizar(new DateTime(agoraUtc.Ticks - (agoraUtc.Ticks % 10), DateTimeKind.Utc));
+
+        _jogos.Update(jogo);
+        await _jogos.SaveChangesAsync();
+
+        return ParaResponse(jogo, jogo.Competicao, jogo.Adversario);
     }
 
     // Npgsql mapeia DateTime para "timestamp with time zone", que só aceita UTC.
@@ -108,7 +142,12 @@ public class JogoService
             competicao.Codigo,
             adversario.Id,
             adversario.Nome,
+            jogo.Estadio?.Id,
+            jogo.Estadio?.Nome,
+            jogo.Estadio?.Cidade,
             jogo.Data,
             jogo.HorarioSaida,
-            jogo.PontoEmbarque);
+            jogo.PontoEmbarque,
+            jogo.Finalizado,
+            jogo.FinalizadoEm);
 }

@@ -143,3 +143,23 @@ This file records architecture decisions that affect the project. Each ADR descr
 **Rationale:** sem operação de servidor; o Railway builda as imagens, emite TLS e domínios automáticos e **não dorme** serviços no Hobby (sem cold start, diferente do free tier do Render); o PostgreSQL no próprio projeto evita cruzar provedores e permite usar variáveis de referência; a stack atual é compatível sem mudança de domínio, API ou schema. O custo é variável (~US$ 10–18/mês estimado para os quatro serviços), aceito pelo dono em troca do custo operacional zero.
 
 **Consequences:** custo mensal variável (depende do uso; conferir o painel de usage e ativar limite de gasto); sem SSH — diagnóstico por logs do painel; os `railway.json` por serviço exigem definir o caminho do arquivo de config no painel (ou configurar Dockerfile Path e Healthcheck manualmente); dependência de um provedor (Railway); o caminho VPS permanece documentado como alternativa; o spec só vai de `implemented` para `audited` após a validação ao vivo no Railway.
+
+---
+
+## ADR-009: QuestPDF no backend para o PDF das vans (nome + CPF)
+
+**Date:** 2026-12-22
+**Status:** accepted
+
+**Context:** O Spec 340 (V21) exige um PDF das vans alocadas com nome e CPF, gerado sob demanda. O projeto não tinha biblioteca de PDF (backend sem pacote de renderização; frontend sem libs de PDF). O layout precisa de colunas alinhadas (nome × CPF), acentos do pt-BR e quebra automática de página; a feature foi prevista como *spec futura* no Out of Scope do Spec 330 ("PDF/listagem com CPF").
+
+**Decision:**
+- A geração fica no **backend**, num endpoint autenticado (`GET /api/jogos/{jogoId}/vans/pdf`) que devolve `application/pdf`.
+- Renderização com **QuestPDF** (versão fixada no csproj — `2026.9.2` — e `QuestPDF.Settings.License = LicenseType.Community`), adicionada **apenas** ao projeto `CaronaAlvinegra.Infrastructure`.
+- A camada Application não conhece o QuestPDF: `VansPdfService` monta o modelo `VansPdfModelo` (partida, data, rotas → vans → pessoas com CPF formatado) e chama `IVansPdfRenderer`; `QuestPdfVansRenderer` (Infrastructure) implementa o layout.
+- Textos (partida `Botafogo X {Adversário}`, data `dd/MM/yyyy, <dia da semana>` e CPF `000.000.000-00`) são montados no `VansPdfService` com `CultureInfo.InvariantCulture` e array pt-BR fixo — sem depender da cultura do servidor.
+- A imagem runtime do backend (`backend/Dockerfile`) instala `libfontconfig1` (exigido pelo Skia nativo do QuestPDF no Linux Debian); a fonte Lato embutida do QuestPDF cobre os acentos.
+
+**Rationale:** o PDF fica determinístico e testável em C# (o `VansPdfService` é testado com um renderer fake; o renderer real é verificado pelo header `%PDF-` e por smoke no Docker); o frontend não ganha dependência (~350 kB no bundle) e qualquer cliente autenticado pode baixar o arquivo; a fonte embutida evita instalar fontes no container.
+
+**Consequences:** +1 pacote NuGet (com nativos do Skia, ~15–20 MB na imagem); `backend/Dockerfile` passa a instalar `libfontconfig1`; a geração consome CPU/memória do backend (listas pequenas: dezenas de pessoas); o PDF passa a ser o **único** lugar fora dos formulários onde o CPF aparece (supersede parcial do Spec 330); rollback = remover a referência ao QuestPDF, o serviço/controller e o pacote do Dockerfile.

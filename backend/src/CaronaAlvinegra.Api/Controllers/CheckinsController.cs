@@ -1,5 +1,6 @@
 using CaronaAlvinegra.Application.Dtos;
 using CaronaAlvinegra.Application.Services;
+using CaronaAlvinegra.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -24,17 +25,19 @@ public class CheckinsController : ControllerBase
         return resultado is null ? NotFound() : Ok(resultado);
     }
 
-    [HttpPost("{participanteId}/embarcar")]
-    public async Task<ActionResult<CheckinResponse>> Embarcar(Guid jogoId, Guid participanteId)
+    [HttpPost("{participanteId}/embarcar/{sentido}")]
+    public async Task<ActionResult<CheckinResponse>> Embarcar(
+        Guid jogoId, Guid participanteId, SentidoEmbarque sentido)
     {
-        var resultado = await _service.MarcarEmbarqueAsync(jogoId, participanteId);
+        var resultado = await _service.MarcarEmbarqueAsync(jogoId, participanteId, sentido);
         return resultado is null ? NotFound() : Ok(resultado);
     }
 
-    [HttpPost("{participanteId}/desembarcar")]
-    public async Task<ActionResult<CheckinResponse>> Desembarcar(Guid jogoId, Guid participanteId)
+    [HttpPost("{participanteId}/desembarcar/{sentido}")]
+    public async Task<ActionResult<CheckinResponse>> Desembarcar(
+        Guid jogoId, Guid participanteId, SentidoEmbarque sentido)
     {
-        var resultado = await _service.DesmarcarEmbarqueAsync(jogoId, participanteId);
+        var resultado = await _service.DesmarcarEmbarqueAsync(jogoId, participanteId, sentido);
         return resultado is null ? NotFound() : Ok(resultado);
     }
 }

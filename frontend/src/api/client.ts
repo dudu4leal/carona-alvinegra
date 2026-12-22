@@ -9,13 +9,21 @@ import type {
   CriarVanRequest,
   DefinirResponsavelVanRequest,
   DesmarcarPagamento,
+  DesmarcarPagamentosResponse,
   ExplicacaoAlocacao,
   HistoricoChatItem,
+  Jogo,
   ListaOficial,
+  MarcarPagamentosResponse,
   MoverParticipantesRequest,
   PainelResposta,
+  ParticipantesLoteRequest,
+  PreLista,
+  PremiacaoResposta,
+  RemoverParticipantesResponse,
   Rota,
   RotaResumo,
+  Sentido,
   SpinAlocado,
   VanAlocada,
 } from '../types';
@@ -166,6 +174,15 @@ export function desconvocarParticipante(
     .then(() => undefined);
 }
 
+export function removerParticipantes(
+  jogoId: string,
+  body: ParticipantesLoteRequest,
+): Promise<RemoverParticipantesResponse> {
+  return api
+    .post<RemoverParticipantesResponse>(`/api/jogos/${jogoId}/participantes/remover`, body)
+    .then((response) => response.data);
+}
+
 export function explicarAlocacao(jogoId: string, rota?: Rota): Promise<ExplicacaoAlocacao> {
   return api
     .post<ExplicacaoAlocacao>(`/api/jogos/${jogoId}/alocacao/explicacao`, rota ? { rota } : {})
@@ -194,8 +211,30 @@ export function desmarcarPago(jogoId: string, participanteId: string): Promise<D
     .then((response) => response.data);
 }
 
+export function marcarPagamentos(
+  jogoId: string,
+  body: ParticipantesLoteRequest,
+): Promise<MarcarPagamentosResponse> {
+  return api
+    .post<MarcarPagamentosResponse>(`/api/jogos/${jogoId}/pagamentos/marcar-pago`, body)
+    .then((response) => response.data);
+}
+
+export function desmarcarPagamentos(
+  jogoId: string,
+  body: ParticipantesLoteRequest,
+): Promise<DesmarcarPagamentosResponse> {
+  return api
+    .post<DesmarcarPagamentosResponse>(`/api/jogos/${jogoId}/pagamentos/desmarcar-pago`, body)
+    .then((response) => response.data);
+}
+
 export function gerarListaOficial(jogoId: string): Promise<ListaOficial> {
   return api.get<ListaOficial>(`/api/jogos/${jogoId}/lista`).then((response) => response.data);
+}
+
+export function gerarPreLista(jogoId: string): Promise<PreLista> {
+  return api.get<PreLista>(`/api/jogos/${jogoId}/pre-lista`).then((response) => response.data);
 }
 
 export function obterCheckins(jogoId: string): Promise<Checkin[]> {
@@ -204,18 +243,48 @@ export function obterCheckins(jogoId: string): Promise<Checkin[]> {
     .then((response) => response.data);
 }
 
-export function embarcar(jogoId: string, participanteId: string): Promise<Checkin> {
+export function embarcar(jogoId: string, participanteId: string, sentido: Sentido): Promise<Checkin> {
   return api
-    .post<Checkin>(`/api/jogos/${jogoId}/checkins/${participanteId}/embarcar`)
+    .post<Checkin>(`/api/jogos/${jogoId}/checkins/${participanteId}/embarcar/${sentido}`)
     .then((response) => response.data);
 }
 
-export function desembarcar(jogoId: string, participanteId: string): Promise<Checkin> {
+export function desembarcar(jogoId: string, participanteId: string, sentido: Sentido): Promise<Checkin> {
   return api
-    .post<Checkin>(`/api/jogos/${jogoId}/checkins/${participanteId}/desembarcar`)
+    .post<Checkin>(`/api/jogos/${jogoId}/checkins/${participanteId}/desembarcar/${sentido}`)
     .then((response) => response.data);
 }
 
 export function obterPainel(): Promise<PainelResposta> {
   return api.get<PainelResposta>('/api/painel').then((response) => response.data);
+}
+
+function nomeDoArquivo(disposicao: string | undefined): string | null {
+  if (!disposicao) {
+    return null;
+  }
+
+  const encontrado = /filename=([^;]+)/i.exec(disposicao);
+  return encontrado ? encontrado[1].trim().replace(/^"|"$/g, '') : null;
+}
+
+export function gerarPdfVans(jogoId: string): Promise<{ arquivo: Blob; nome: string }> {
+  return api
+    .get<Blob>(`/api/jogos/${jogoId}/vans/pdf`, { responseType: 'blob' })
+    .then((response) => ({
+      arquivo: response.data,
+      nome:
+        nomeDoArquivo(response.headers['content-disposition'] as string | undefined) ??
+        'vans-do-jogo.pdf',
+    }));
+}
+
+export function finalizarJogo(jogoId: string): Promise<Jogo> {
+  return api.post<Jogo>(`/api/jogos/${jogoId}/finalizar`).then((response) => response.data);
+}
+
+export function obterPremiacao(ano?: number): Promise<PremiacaoResposta> {
+  return api
+    .get<PremiacaoResposta>('/api/premiacao', { params: ano ? { ano } : undefined })
+    .then((response) => response.data);
 }

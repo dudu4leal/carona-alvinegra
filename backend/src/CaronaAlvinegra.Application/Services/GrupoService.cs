@@ -80,6 +80,6 @@ public class GrupoService
             grupo.Nome,
             grupo.Rota,
             grupo.Participantes
-                .Select(p => new ParticipanteResponse(p.Id, p.Nome, p.WhatsApp, p.Rota, p.GrupoId))
+                .Select(p => new ParticipanteResponse(p.Id, p.Nome, p.WhatsApp, p.Rota, p.GrupoId, p.Cpf))
                 .ToList());
 }

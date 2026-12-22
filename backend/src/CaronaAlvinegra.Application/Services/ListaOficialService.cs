@@ -90,6 +90,9 @@ public class ListaOficialService
         var data = jogo.Data.ToString("d-M", CultureInfo.InvariantCulture);
         var diaDaSemana = DiasDaSemana[(int)jogo.Data.DayOfWeek];
         var horario = jogo.HorarioSaida.ToString("HH:mm", CultureInfo.InvariantCulture);
+        var estadio = jogo.Estadio is null
+            ? string.Empty
+            : $"Estádio: {jogo.Estadio.Nome} ({jogo.Estadio.Cidade})\n";
 
         return
             "LISTA OFICIAL\n" +
@@ -97,6 +100,7 @@ public class ListaOficialService
             $"Data: {data}, {diaDaSemana}\n" +
             $"Saída, {horario}\n" +
             $"Embarque: {jogo.PontoEmbarque} {EmojiAviao}\n" +
+            estadio +
             $"Botafogo x {jogo.Adversario.Nome}";
     }
 

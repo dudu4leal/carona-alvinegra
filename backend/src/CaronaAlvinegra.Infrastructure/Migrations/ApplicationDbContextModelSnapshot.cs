@@ -80,10 +80,16 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("Embarcou")
+                    b.Property<bool>("EmbarcouIda")
                         .HasColumnType("boolean");
 
-                    b.Property<DateTime?>("HorarioCheckin")
+                    b.Property<bool>("EmbarcouVolta")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("HorarioIda")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("HorarioVolta")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("JogoId")
@@ -129,6 +135,30 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                     b.ToTable("Competicoes", (string)null);
                 });
 
+            modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.Estadio", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Cidade")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Nome", "Cidade")
+                        .IsUnique();
+
+                    b.ToTable("Estadios", (string)null);
+                });
+
             modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.Grupo", b =>
                 {
                     b.Property<Guid>("Id")
@@ -165,6 +195,15 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                     b.Property<DateTime>("Data")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("EstadioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Finalizado")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("FinalizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<TimeOnly>("HorarioSaida")
                         .HasColumnType("time without time zone");
 
@@ -178,6 +217,8 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                     b.HasIndex("AdversarioId");
 
                     b.HasIndex("CompeticaoId");
+
+                    b.HasIndex("EstadioId");
 
                     b.ToTable("Jogos", (string)null);
                 });
@@ -220,6 +261,9 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                     b.Property<bool>("Pago")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("PagoEm")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("ParticipanteId")
                         .HasColumnType("uuid");
 
@@ -238,6 +282,10 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Cpf")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)");
 
                     b.Property<Guid?>("GrupoId")
                         .HasColumnType("uuid");
@@ -258,6 +306,9 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                         .HasColumnType("character varying(20)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Cpf")
+                        .IsUnique();
 
                     b.HasIndex("GrupoId");
 
@@ -604,9 +655,16 @@ namespace CaronaAlvinegra.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("CaronaAlvinegra.Domain.Entities.Estadio", "Estadio")
+                        .WithMany()
+                        .HasForeignKey("EstadioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Adversario");
 
                     b.Navigation("Competicao");
+
+                    b.Navigation("Estadio");
                 });
 
             modelBuilder.Entity("CaronaAlvinegra.Domain.Entities.ListaEspera", b =>

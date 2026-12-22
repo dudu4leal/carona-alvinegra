@@ -30,6 +30,7 @@ public class PrevisaoDemandaServiceTests
             var jogo = new Jogo(
                 Competicao,
                 Adversario,
+                EstadioDeTeste.Criar(),
                 data,
                 horario ?? new TimeOnly(17, 0),
                 "Praça 14 bis");
@@ -40,7 +41,7 @@ public class PrevisaoDemandaServiceTests
 
         public Participante CriarParticipante(Rota rota)
         {
-            var participante = new Participante($"P{Guid.NewGuid():N}", "24999999999", rota);
+            var participante = new Participante($"P{Guid.NewGuid():N}", "24999999999", CpfDeTeste.Valido, rota);
             Participantes.Participantes.Add(participante);
             return participante;
         }
@@ -123,7 +124,7 @@ public class PrevisaoDemandaServiceTests
         var alvo = cenario.CriarJogo(Data(2026, 3, 4));
         var anterior = cenario.CriarJogo(Data(2026, 2, 4));
         var desembarcou = cenario.Embarcar(anterior, cenario.CriarParticipante(Rota.Quitandinha));
-        desembarcou.Desembarcar();
+        desembarcou.DesembarcarIda();
         var removido = cenario.CriarParticipante(Rota.Quitandinha);
         cenario.Embarcar(anterior, removido);
         cenario.Participantes.Participantes.Remove(removido);

@@ -18,12 +18,14 @@ public class JogoRepository : IJogoRepository
         _context.Jogos
             .Include(j => j.Competicao)
             .Include(j => j.Adversario)
+            .Include(j => j.Estadio)
             .FirstOrDefaultAsync(j => j.Id == id);
 
     public Task<List<Jogo>> GetAllAsync() =>
         _context.Jogos
             .Include(j => j.Competicao)
             .Include(j => j.Adversario)
+            .Include(j => j.Estadio)
             .OrderBy(j => j.Data)
             .ToListAsync();
 
@@ -32,6 +34,20 @@ public class JogoRepository : IJogoRepository
 
     public Task<bool> ExistsByCompeticaoAsync(Guid competicaoId) =>
         _context.Jogos.AnyAsync(j => j.CompeticaoId == competicaoId);
+
+    public Task<bool> ExistsByEstadioAsync(Guid estadioId) =>
+        _context.Jogos.AnyAsync(j => j.EstadioId == estadioId);
+
+    public async Task<List<int>> GetAnosComJogoFinalizadoAsync()
+    {
+        var datas = await _context.Jogos
+            .Where(j => j.Finalizado)
+            .Select(j => j.Data)
+            .ToListAsync();
+
+        // .Year em C# sobre o DateTime UTC materializado (sem EXTRACT no SQL).
+        return datas.Select(d => d.Year).Distinct().ToList();
+    }
 
     public async Task AddAsync(Jogo jogo)
     {

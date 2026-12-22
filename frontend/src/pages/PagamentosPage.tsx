@@ -1,9 +1,23 @@
 import CabecalhoPagina from '../components/CabecalhoPagina';
 import TabelaRolavel from '../components/TabelaRolavel';
+import CabecalhoOrdenavel from '../components/CabecalhoOrdenavel';
+import SeletorOrdenacao from '../components/SeletorOrdenacao';
+import CampoBusca from '../components/CampoBusca';
 import { useJogoDaUrl } from '../hooks/useJogoDaUrl';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, apiErrorMessage, obterConvocados } from '../api/client';
+import { useBusca } from '../hooks/useBusca';
+import { compararPorNome, useOrdenacao } from '../hooks/useOrdenacao';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, apiErrorMessage, desmarcarPagamentos, marcarPagamentos, obterConvocados } from '../api/client';
+import { plural } from '../lib/plural';
 import type { Convocado, DesmarcarPagamento, Grupo, Jogo, Pagamento } from '../types';
+
+type CampoPagamento = 'participante';
+
+const CAMPOS_ORDENACAO: { valor: CampoPagamento; label: string }[] = [
+  { valor: 'participante', label: 'Participante' },
+];
+
+const textosDoConvocado = (c: Convocado) => [c.nome];
 
 export default function PagamentosPage() {
   const [jogos, setJogos] = useState<Jogo[]>([]);
@@ -11,6 +25,7 @@ export default function PagamentosPage() {
   const [jogoId, setJogoId] = useState('');
   const [convocados, setConvocados] = useState<Convocado[]>([]);
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
+  const [busca, setBusca] = useState('');
   const [aviso, setAviso] = useState('');
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
@@ -18,6 +33,8 @@ export default function PagamentosPage() {
   const sequencia = useRef(0);
 
   useJogoDaUrl(jogos, jogoId, setJogoId);
+
+  const finalizado = jogos.find((jogo) => jogo.id === jogoId)?.finalizado === true;
 
   const carregarBase = useCallback(async () => {
     setCarregando(true);
@@ -71,6 +88,7 @@ export default function PagamentosPage() {
 
   useEffect(() => {
     setAviso('');
+    setBusca('');
     void carregarJogo(jogoId);
   }, [jogoId, carregarJogo]);
 
@@ -84,6 +102,10 @@ export default function PagamentosPage() {
 
   function pagamentoDe(participanteId: string): Pagamento | undefined {
     return pagamentos.find((pagamento) => pagamento.participanteId === participanteId);
+  }
+
+  function pagoDe(convocado: Convocado): boolean {
+    return pagamentoDe(convocado.participanteId)?.pago ?? convocado.pago;
   }
 
   async function marcar(participanteId: string) {
@@ -134,9 +156,82 @@ export default function PagamentosPage() {
     }
   }
 
+  async function marcarTodos() {
+    if (!jogoId || processando || aMarcar.length === 0) {
+      return;
+    }
+
+    if (!window.confirm(`Marcar os ${aMarcar.length} pagamentos visíveis?`)) {
+      return;
+    }
+
+    setAviso('');
+    setProcessando(true);
+
+    try {
+      const resultado = await marcarPagamentos(jogoId, { participanteIds: aMarcar });
+      await carregarJogo(jogoId);
+      setAviso(`${plural(resultado.marcados, 'pagamento marcado', 'pagamentos marcados')}.`);
+    } catch (error) {
+      setErro(apiErrorMessage(error));
+    } finally {
+      setProcessando(false);
+    }
+  }
+
+  async function desmarcarTodos() {
+    if (!jogoId || processando || aDesmarcar.length === 0) {
+      return;
+    }
+
+    if (!window.confirm(`Desmarcar os ${aDesmarcar.length} pagamentos visíveis?`)) {
+      return;
+    }
+
+    setAviso('');
+    setProcessando(true);
+
+    try {
+      const resultado = await desmarcarPagamentos(jogoId, { participanteIds: aDesmarcar });
+      await carregarJogo(jogoId);
+      setAviso(
+        `${plural(resultado.desmarcados, 'pagamento desmarcado', 'pagamentos desmarcados')}: ${
+          resultado.reembolsoDevido ? 'reembolso devido' : 'sem reembolso'
+        }.`,
+      );
+    } catch (error) {
+      setErro(apiErrorMessage(error));
+    } finally {
+      setProcessando(false);
+    }
+  }
+
+  const visiveis = useBusca(convocados, busca, textosDoConvocado);
+
+  const { ordenados, campo, direcao, ordenarPor } = useOrdenacao<Convocado, CampoPagamento>(
+    visiveis,
+    compararPorNome,
+    'participante',
+    compararPorNome,
+  );
+
+  const termo = busca.trim();
+
+  const aMarcar = useMemo(
+    () => visiveis.filter((c) => !pagoDe(c)).map((c) => c.participanteId),
+    [visiveis, pagamentos, convocados],
+  );
+
+  const aDesmarcar = useMemo(
+    () => visiveis.filter((c) => pagoDe(c)).map((c) => c.participanteId),
+    [visiveis, pagamentos, convocados],
+  );
+
   return (
     <section>
       <CabecalhoPagina titulo="Pagamentos" subtitulo="Marque quem já pagou entre os convocados." />
+
+      {finalizado && <p className="aviso">Jogo finalizado. Não é possível alterar.</p>}
 
       {erro && <p className="erro">{erro}</p>}
 
@@ -152,6 +247,25 @@ export default function PagamentosPage() {
             ))}
           </select>
         </label>
+
+        {jogoId && !carregando && convocados.length > 0 && (
+          <div className="acoes">
+            <button
+              type="button"
+              onClick={() => void marcarTodos()}
+              disabled={processando || aMarcar.length === 0 || finalizado}
+            >
+              Marcar todos ({aMarcar.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => void desmarcarTodos()}
+              disabled={processando || aDesmarcar.length === 0 || finalizado}
+            >
+              Desmarcar todos ({aDesmarcar.length})
+            </button>
+          </div>
+        )}
       </div>
 
       {aviso && <p className="aviso">{aviso}</p>}
@@ -163,52 +277,75 @@ export default function PagamentosPage() {
       ) : convocados.length === 0 ? (
         <p className="vazio">Nenhum participante convocado para este jogo.</p>
       ) : (
-        <TabelaRolavel>
-          <thead>
-            <tr>
-              <th>Participante</th>
-              <th>Rota</th>
-              <th>Grupo</th>
-              <th>Status</th>
-              <th>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {convocados.map((convocado) => {
-              const pago = pagamentoDe(convocado.participanteId)?.pago ?? convocado.pago;
+        <>
+          <CampoBusca valor={busca} onChange={setBusca} placeholder="Pesquisar por participante" />
 
-              return (
-                <tr key={convocado.participanteId}>
-                  <td data-label="Participante">{convocado.nome}</td>
-                  <td data-label="Rota">{convocado.rota}</td>
-                  <td data-label="Grupo">{nomeDoGrupo(convocado.grupoId)}</td>
-                  <td data-label="Status"><span className={pago ? 'selo selo-pago' : 'selo selo-nao-pago'}>{pago ? 'Pago' : 'Não pago'}</span></td>
-                  <td className="td-acoes">
-                    <div className="acoes">
-                      {pago ? (
-                        <button
-                          type="button"
-                          disabled={processando}
-                          onClick={() => void desmarcar(convocado.participanteId)}
-                        >
-                          Desmarcar
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={processando}
-                          onClick={() => void marcar(convocado.participanteId)}
-                        >
-                          Marcar pago
-                        </button>
-                      )}
-                    </div>
-                  </td>
+          <SeletorOrdenacao
+            campos={CAMPOS_ORDENACAO}
+            campoAtivo={campo}
+            direcao={direcao}
+            onOrdenar={ordenarPor}
+          />
+
+          <TabelaRolavel>
+            <thead>
+              <tr>
+                <CabecalhoOrdenavel
+                  label="Participante"
+                  campo="participante"
+                  campoAtivo={campo}
+                  direcao={direcao}
+                  onOrdenar={ordenarPor}
+                />
+                <th>Rota</th>
+                <th>Grupo</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ordenados.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="vazio">{`Nenhum resultado para "${termo}".`}</td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </TabelaRolavel>
+              )}
+
+              {ordenados.map((convocado) => {
+                const pago = pagamentoDe(convocado.participanteId)?.pago ?? convocado.pago;
+
+                return (
+                  <tr key={convocado.participanteId}>
+                    <td data-label="Participante">{convocado.nome}</td>
+                    <td data-label="Rota">{convocado.rota}</td>
+                    <td data-label="Grupo">{nomeDoGrupo(convocado.grupoId)}</td>
+                    <td data-label="Status"><span className={pago ? 'selo selo-pago' : 'selo selo-nao-pago'}>{pago ? 'Pago' : 'Não pago'}</span></td>
+                    <td className="td-acoes">
+                      <div className="acoes">
+                        {pago ? (
+                          <button
+                            type="button"
+                            disabled={processando || finalizado}
+                            onClick={() => void desmarcar(convocado.participanteId)}
+                          >
+                            Desmarcar
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={processando || finalizado}
+                            onClick={() => void marcar(convocado.participanteId)}
+                          >
+                            Marcar pago
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </TabelaRolavel>
+        </>
       )}
     </section>
   );

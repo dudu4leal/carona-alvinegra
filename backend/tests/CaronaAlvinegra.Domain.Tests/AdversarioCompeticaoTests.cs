@@ -55,6 +55,6 @@ public class AdversarioCompeticaoTests
         var adversario = new Adversario("Vasco");
 
         Assert.Throws<DomainException>(() =>
-            new Jogo(competicao, adversario, new DateTime(2026, 10, 20), new TimeOnly(18, 30), " "));
+            new Jogo(competicao, adversario, EstadioDeTeste.Criar(), new DateTime(2026, 10, 20), new TimeOnly(18, 30), " "));
     }
 }

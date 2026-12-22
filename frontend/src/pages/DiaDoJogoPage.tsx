@@ -6,6 +6,7 @@ import {
   apiErrorMessage,
   desembarcar,
   embarcar,
+  finalizarJogo,
   getToken,
   obterAlocacao,
   obterCheckins,
@@ -15,7 +16,7 @@ import Icone from '../components/Icone';
 import { useJogoDaUrl } from '../hooks/useJogoDaUrl';
 import { enfileirar, lerFila, novoId, sincronizarFila } from '../pwa/filaCheckins';
 import type { ItemFilaCheckin } from '../pwa/filaCheckins';
-import type { Alocacao, Checkin, Jogo, Participante, Rota } from '../types';
+import type { Alocacao, Checkin, Jogo, Participante, Rota, Sentido } from '../types';
 
 const ROTAS: Rota[] = ['Quitandinha', 'Bingen'];
 const CHAVE_JOGO_SELECIONADO = 'carona.diaDoJogo.jogoId';
@@ -50,7 +51,7 @@ export default function DiaDoJogoPage() {
 
     for (const item of fila) {
       if (item.jogoId === jogoId) {
-        mapa.set(item.participanteId, item);
+        mapa.set(`${item.participanteId}|${item.sentido ?? 'ida'}`, item);
       }
     }
 
@@ -59,6 +60,7 @@ export default function DiaDoJogoPage() {
 
   const rotas = ROTAS.filter((rota) => alocacoes.some((a) => a.rota === rota));
   const jogoSelecionado = jogos.find((j) => j.id === jogoId) ?? null;
+  const finalizado = jogoSelecionado?.finalizado === true;
 
   const carregarJogos = useCallback(async () => {
     try {
@@ -184,24 +186,26 @@ export default function DiaDoJogoPage() {
     }
   }
 
-  async function alternar(participanteId: string) {
+  async function alternar(participanteId: string, sentido: Sentido) {
     const alvo = jogoId;
 
     if (!alvo || ocupado) {
       return;
     }
 
-    const { embarcou, pendente } = estadoEfetivo(participanteId);
+    const { embarcou, pendente } = estadoEfetivo(participanteId, sentido);
     const acao: ItemFilaCheckin['acao'] = embarcou ? 'desembarcar' : 'embarcar';
+    const item = {
+      id: novoId(),
+      jogoId: alvo,
+      participanteId,
+      sentido,
+      acao,
+      criadoEm: new Date().toISOString(),
+    };
 
     if (pendente) {
-      enfileirar({
-        id: novoId(),
-        jogoId: alvo,
-        participanteId,
-        acao,
-        criadoEm: new Date().toISOString(),
-      });
+      enfileirar(item);
       setFila(lerFila());
       setErro('');
 
@@ -217,8 +221,8 @@ export default function DiaDoJogoPage() {
     try {
       const resposta =
         acao === 'embarcar'
-          ? await embarcar(alvo, participanteId)
-          : await desembarcar(alvo, participanteId);
+          ? await embarcar(alvo, participanteId, sentido)
+          : await desembarcar(alvo, participanteId, sentido);
 
       if (jogoAtualRef.current === alvo) {
         setCheckins((atual) => ({ ...atual, [participanteId]: resposta }));
@@ -226,13 +230,7 @@ export default function DiaDoJogoPage() {
       }
     } catch (error) {
       if (axios.isAxiosError(error) && !error.response) {
-        enfileirar({
-          id: novoId(),
-          jogoId: alvo,
-          participanteId,
-          acao,
-          criadoEm: new Date().toISOString(),
-        });
+        enfileirar(item);
         setFila(lerFila());
 
         if (navigator.onLine) {
@@ -254,29 +252,42 @@ export default function DiaDoJogoPage() {
     return participantePorId.get(participanteId)?.nome ?? '(participante removido)';
   }
 
-  function estadoEfetivo(participanteId: string): { embarcou: boolean; pendente: boolean } {
-    const pendente = pendentePorParticipante.get(participanteId);
+  function estadoEfetivo(participanteId: string, sentido: Sentido): { embarcou: boolean; pendente: boolean } {
+    const pendente = pendentePorParticipante.get(`${participanteId}|${sentido}`);
 
     if (pendente) {
       return { embarcou: pendente.acao === 'embarcar', pendente: true };
     }
 
-    return { embarcou: checkins[participanteId]?.embarcou === true, pendente: false };
-  }
-
-  function embarcados(participanteIds: string[]): number {
-    return participanteIds.filter((participanteId) => estadoEfetivo(participanteId).embarcou).length;
-  }
-
-  function renderPessoa(participanteId: string, responsavel: boolean) {
-    const { embarcou, pendente } = estadoEfetivo(participanteId);
     const checkin = checkins[participanteId];
-    const horario = checkin?.horarioCheckin
-      ? new Date(checkin.horarioCheckin).toLocaleTimeString('pt-BR', {
+
+    return {
+      embarcou: sentido === 'ida' ? checkin?.embarcouIda === true : checkin?.embarcouVolta === true,
+      pendente: false,
+    };
+  }
+
+  function horarioDe(participanteId: string, sentido: Sentido): string {
+    const checkin = checkins[participanteId];
+    const valor = sentido === 'ida' ? checkin?.horarioIda : checkin?.horarioVolta;
+
+    return valor
+      ? new Date(valor).toLocaleTimeString('pt-BR', {
           hour: '2-digit',
           minute: '2-digit',
         })
       : '';
+  }
+
+  function embarcados(participanteIds: string[], sentido: Sentido): number {
+    return participanteIds.filter(
+      (participanteId) => estadoEfetivo(participanteId, sentido).embarcou,
+    ).length;
+  }
+
+  function renderBotao(participanteId: string, sentido: Sentido) {
+    const { embarcou, pendente } = estadoEfetivo(participanteId, sentido);
+    const horario = horarioDe(participanteId, sentido);
 
     const classes = ['embarque-pessoa'];
 
@@ -293,13 +304,10 @@ export default function DiaDoJogoPage() {
         type="button"
         className={classes.join(' ')}
         aria-pressed={embarcou}
-        disabled={ocupado}
-        onClick={() => void alternar(participanteId)}
+        aria-label={`${nome(participanteId)} — ${sentido}`}
+        disabled={ocupado || finalizado}
+        onClick={() => void alternar(participanteId, sentido)}
       >
-        <span className="embarque-nome">
-          {nome(participanteId)}
-          {responsavel ? ' (Resp)' : ''}
-        </span>
         <span className="embarque-marca">
           {pendente ? (
             'Pendente'
@@ -315,11 +323,34 @@ export default function DiaDoJogoPage() {
     );
   }
 
+  async function finalizarJogoSelecionado() {
+    if (!jogoSelecionado) {
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Finalizar "${jogoSelecionado.adversarioNome}"? Depois de finalizado, o jogo não pode mais ser alterado.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      await finalizarJogo(jogoSelecionado.id);
+      await carregarJogos();
+    } catch (error) {
+      setErro(apiErrorMessage(error));
+    }
+  }
+
   return (
     <section>
       <CabecalhoPagina titulo="Dia do jogo" subtitulo="Marque quem embarcou em cada van." />
 
       {erro && <p className="erro">{erro}</p>}
+
+      {finalizado && <p className="aviso">Jogo finalizado. Não é possível alterar.</p>}
 
       <div className="formulario">
         <label>
@@ -354,6 +385,19 @@ export default function DiaDoJogoPage() {
           </strong>
           {' · '}Saída {jogoSelecionado.horarioSaida.slice(0, 5)}
           {' · '}Embarque: {jogoSelecionado.pontoEmbarque}
+          {jogoSelecionado.estadioNome && (
+            <>
+              {' · '}Estádio: {jogoSelecionado.estadioNome} ({jogoSelecionado.estadioCidade})
+            </>
+          )}
+          {' '}
+          {finalizado ? (
+            <span className="selo selo-finalizado">Finalizado</span>
+          ) : (
+            <button type="button" onClick={() => void finalizarJogoSelecionado()}>
+              Finalizar jogo
+            </button>
+          )}
         </p>
       )}
 
@@ -376,12 +420,22 @@ export default function DiaDoJogoPage() {
               {alocacao.vans.map((van, indice) => (
                 <div key={van.id} className="bloco">
                   <h3>
-                    Van {indice + 1} · {embarcados(van.participanteIds)}/{van.ocupacao} embarcados
+                    {`Van ${indice + 1} · ${embarcados(van.participanteIds, 'ida')}/${van.ocupacao} ida · ${embarcados(van.participanteIds, 'volta')}/${van.ocupacao} volta`}
                   </h3>
                   <ul className="embarque-lista">
+                    <li className="embarque-cabecalho">
+                      <span>Nome</span>
+                      <span>Ida</span>
+                      <span>Volta</span>
+                    </li>
                     {van.participanteIds.map((participanteId) => (
-                      <li key={participanteId}>
-                        {renderPessoa(participanteId, participanteId === van.responsavelId)}
+                      <li key={participanteId} className="embarque-linha">
+                        <span className="embarque-nome">
+                          {nome(participanteId)}
+                          {participanteId === van.responsavelId ? ' (Resp)' : ''}
+                        </span>
+                        {renderBotao(participanteId, 'ida')}
+                        {renderBotao(participanteId, 'volta')}
                       </li>
                     ))}
                   </ul>
@@ -391,12 +445,20 @@ export default function DiaDoJogoPage() {
               {alocacao.spin && (
                 <div className="bloco">
                   <h3>
-                    Spin · {embarcados(alocacao.spin.participanteIds)}/{alocacao.spin.ocupacao}{' '}
-                    embarcados
+                    {`Spin · ${embarcados(alocacao.spin.participanteIds, 'ida')}/${alocacao.spin.ocupacao} ida · ${embarcados(alocacao.spin.participanteIds, 'volta')}/${alocacao.spin.ocupacao} volta`}
                   </h3>
                   <ul className="embarque-lista">
+                    <li className="embarque-cabecalho">
+                      <span>Nome</span>
+                      <span>Ida</span>
+                      <span>Volta</span>
+                    </li>
                     {alocacao.spin.participanteIds.map((participanteId) => (
-                      <li key={participanteId}>{renderPessoa(participanteId, false)}</li>
+                      <li key={participanteId} className="embarque-linha">
+                        <span className="embarque-nome">{nome(participanteId)}</span>
+                        {renderBotao(participanteId, 'ida')}
+                        {renderBotao(participanteId, 'volta')}
+                      </li>
                     ))}
                   </ul>
                 </div>

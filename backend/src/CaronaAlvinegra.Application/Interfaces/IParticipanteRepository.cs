@@ -11,5 +11,6 @@ public interface IParticipanteRepository
     void Update(Participante participante);
     void Remove(Participante participante);
     Task<int> CountByGrupoAsync(Guid grupoId);
+    Task<bool> ExistsByCpfAsync(string cpf, Guid? ignorarId);
     Task SaveChangesAsync();
 }

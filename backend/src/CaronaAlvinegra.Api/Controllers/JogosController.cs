@@ -49,4 +49,11 @@ public class JogosController : ControllerBase
     {
         return await _service.ExcluirAsync(id) ? NoContent() : NotFound();
     }
+
+    [HttpPost("{id:guid}/finalizar")]
+    public async Task<ActionResult<JogoResponse>> Finalizar(Guid id)
+    {
+        var jogo = await _service.FinalizarAsync(id);
+        return jogo is null ? NotFound() : Ok(jogo);
+    }
 }

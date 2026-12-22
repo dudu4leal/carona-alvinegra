@@ -19,12 +19,12 @@ internal sealed class CenarioPainel
     public CenarioAlocacao Base { get; } = new();
     public FakeAdversarioRepository Adversarios { get; } = new();
     public FakeCompeticaoRepository Competicoes { get; } = new();
+    public FakeEstadioRepository Estadios { get; } = new();
     public DateTime AgoraUtc { get; set; } = new(2026, 10, 7, 15, 0, 0, DateTimeKind.Utc);
     public PainelService Service => new(
-        Base.Jogos, Base.Participantes, Base.Grupos, Adversarios, Competicoes,
+        Base.Jogos, Base.Participantes, Base.Grupos, Adversarios, Competicoes, Estadios,
         Base.Service,
         new ConvocacaoService(Base.Jogos, Base.Participantes, Base.Pagamentos, Base.Convocacoes, Base.Checkins),
-        new CheckinService(Base.Checkins, Base.Jogos, Base.Participantes, Base.Convocacoes),
         new RelogioFixo(AgoraUtc));
 
     public Jogo CriarJogoEm(DateTime data, TimeOnly? hora = null, Adversario? adversario = null)
@@ -32,6 +32,7 @@ internal sealed class CenarioPainel
         var jogo = new Jogo(
             Base.Competicao,
             adversario ?? Base.Adversario,
+            Base.Estadio,
             data,
             hora ?? new TimeOnly(17, 0),
             "Praça 14 bis");
@@ -62,16 +63,31 @@ public class PainelServiceTests
         Assert.Empty(painel.Rotas);
         Assert.Equal(new { Total = 0, Pagos = 0, NaoPagos = 0 },
             new { painel.Convocacao.Total, painel.Convocacao.Pagos, painel.Convocacao.NaoPagos });
-        Assert.Equal(new { Embarcados = 0, Total = 0 },
-            new { painel.Checkin.Embarcados, painel.Checkin.Total });
-        Assert.Equal(new { Participantes = 2, Grupos = 1, Adversarios = 1, Competicoes = 1 },
+        Assert.Equal(new { Participantes = 2, Grupos = 1, Adversarios = 1, Competicoes = 1, Estadios = 0 },
             new
             {
                 painel.Cadastros.Participantes,
                 painel.Cadastros.Grupos,
                 painel.Cadastros.Adversarios,
                 painel.Cadastros.Competicoes,
+                painel.Cadastros.Estadios,
             });
+    }
+
+    [Fact]
+    public async Task ProximoJogo_TrazEstadio()
+    {
+        var cenario = new CenarioPainel();
+        cenario.CriarJogoEm(Data(2026, 10, 7));
+        cenario.Estadios.Estadios.Add(cenario.Base.Estadio);
+
+        var painel = await cenario.Service.ObterAsync();
+
+        Assert.NotNull(painel.ProximoJogo);
+        Assert.Equal(cenario.Base.Estadio.Id, painel.ProximoJogo!.EstadioId);
+        Assert.Equal(EstadioDeTeste.NomePadrao, painel.ProximoJogo.EstadioNome);
+        Assert.Equal(EstadioDeTeste.CidadePadrao, painel.ProximoJogo.EstadioCidade);
+        Assert.Equal(1, painel.Cadastros.Estadios);
     }
 
     [Fact]
@@ -203,27 +219,6 @@ public class PainelServiceTests
     }
 
     [Fact]
-    public async Task Checkin_ContaEmbarcados()
-    {
-        var cenario = new CenarioPainel();
-        var jogo = cenario.CriarJogoEm(Data(2026, 10, 7));
-        var embarcou1 = cenario.Base.CriarSolo();
-        var embarcou2 = cenario.Base.CriarSolo();
-        var naoEmbarcou = cenario.Base.CriarSolo();
-
-        cenario.Base.Convocar(jogo, embarcou1);
-        cenario.Base.Convocar(jogo, embarcou2);
-        cenario.Base.Convocar(jogo, naoEmbarcou);
-        cenario.Base.Checkins.Checkins.Add(new CheckinEmbarque(embarcou1.Id, jogo.Id, DateTime.UtcNow));
-        cenario.Base.Checkins.Checkins.Add(new CheckinEmbarque(embarcou2.Id, jogo.Id, DateTime.UtcNow));
-
-        var painel = await cenario.Service.ObterAsync();
-
-        Assert.Equal(2, painel.Checkin.Embarcados);
-        Assert.Equal(3, painel.Checkin.Total);
-    }
-
-    [Fact]
     public async Task Rotas_VemDoResumoDaAlocacao()
     {
         var cenario = new CenarioPainel();
@@ -289,5 +284,21 @@ public class PainelServiceTests
 
         var segundo = painel.ProximosJogos.Single(jogo => jogo.Id == jogoSemLogo.Id);
         Assert.Null(segundo.AdversarioLogo);
+    }
+
+    [Fact]
+    public async Task JogoFinalizado_NaoApareceComoProximoNemNosFuturos()
+    {
+        var cenario = new CenarioPainel();
+        cenario.Base.CriarGrupo(2);
+        var finalizado = cenario.CriarJogoEm(Data(2026, 10, 7), new TimeOnly(17, 0));
+        JogoDeTeste.Finalizar(finalizado);
+        var aberto = cenario.CriarJogoEm(Data(2026, 10, 8), new TimeOnly(17, 0));
+
+        var painel = await cenario.Service.ObterAsync();
+
+        Assert.Equal(aberto.Id, painel.ProximoJogo!.Id);
+        Assert.DoesNotContain(painel.ProximosJogos, jogo => jogo.Id == finalizado.Id);
+        Assert.Equal(1, painel.JogosFuturos);
     }
 }

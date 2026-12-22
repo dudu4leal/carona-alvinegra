@@ -7,12 +7,14 @@ public record ParticipanteCreateRequest(
     string Nome,
     string WhatsApp,
     [property: JsonRequired] Rota Rota,
-    Guid? GrupoId);
+    Guid? GrupoId,
+    string? Cpf);
 
 public record ParticipanteUpdateRequest(
     string Nome,
     string WhatsApp,
     [property: JsonRequired] Rota Rota,
-    Guid? GrupoId);
+    Guid? GrupoId,
+    string? Cpf);
 
-public record ParticipanteResponse(Guid Id, string Nome, string WhatsApp, Rota Rota, Guid? GrupoId);
+public record ParticipanteResponse(Guid Id, string Nome, string WhatsApp, Rota Rota, Guid? GrupoId, string? Cpf);

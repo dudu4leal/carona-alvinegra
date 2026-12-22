@@ -20,6 +20,9 @@ import AdversariosPage from './pages/AdversariosPage';
 import CompeticoesPage from './pages/CompeticoesPage';
 import AdversarioFormPage from './pages/AdversarioFormPage';
 import CompeticaoFormPage from './pages/CompeticaoFormPage';
+import EstadiosPage from './pages/EstadiosPage';
+import EstadioFormPage from './pages/EstadioFormPage';
+import PremiacaoPage from './pages/PremiacaoPage';
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { token } = useAuth();
@@ -57,6 +60,9 @@ export default function App() {
         <Route path="/adversarios/:id" element={<AdversarioFormPage />} />
         <Route path="/competicoes" element={<CompeticoesPage />} />
         <Route path="/competicoes/:id" element={<CompeticaoFormPage />} />
+        <Route path="/estadios" element={<EstadiosPage />} />
+        <Route path="/estadios/:id" element={<EstadioFormPage />} />
+        <Route path="/premiacao" element={<PremiacaoPage />} />
         <Route path="/cadastros/*" element={<Navigate to="/adversarios" replace />} />
       </Route>
 

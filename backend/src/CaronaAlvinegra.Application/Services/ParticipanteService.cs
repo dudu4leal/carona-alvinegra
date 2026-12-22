@@ -21,7 +21,10 @@ public class ParticipanteService
     {
         await ValidarGrupoAsync(request.Rota, request.GrupoId, participanteAtual: null);
 
-        var participante = new Participante(request.Nome, request.WhatsApp, request.Rota, request.GrupoId);
+        var participante = new Participante(request.Nome, request.WhatsApp, request.Cpf, request.Rota, request.GrupoId);
+
+        if (await _participantes.ExistsByCpfAsync(participante.Cpf!, ignorarId: null))
+            throw new DomainException("CPF já cadastrado.");
 
         await _participantes.AddAsync(participante);
         await _participantes.SaveChangesAsync();
@@ -50,7 +53,11 @@ public class ParticipanteService
 
         await ValidarGrupoAsync(request.Rota, request.GrupoId, participanteAtual: participante);
 
-        participante.Atualizar(request.Nome, request.WhatsApp, request.Rota, request.GrupoId);
+        participante.Atualizar(request.Nome, request.WhatsApp, request.Cpf, request.Rota, request.GrupoId);
+
+        if (await _participantes.ExistsByCpfAsync(participante.Cpf!, ignorarId: participante.Id))
+            throw new DomainException("CPF já cadastrado.");
+
         _participantes.Update(participante);
         await _participantes.SaveChangesAsync();
 
@@ -95,5 +102,5 @@ public class ParticipanteService
     }
 
     private static ParticipanteResponse ParaResponse(Participante participante) =>
-        new(participante.Id, participante.Nome, participante.WhatsApp, participante.Rota, participante.GrupoId);
+        new(participante.Id, participante.Nome, participante.WhatsApp, participante.Rota, participante.GrupoId, participante.Cpf);
 }

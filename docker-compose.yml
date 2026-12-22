@@ -58,6 +58,10 @@ services:
       context: .
       dockerfile: frontend/Dockerfile
     restart: unless-stopped
+    environment:
+      # O nginx fala com o backend pela rede interna do Compose (nunca com o Railway).
+      API_PROXY_PASS: http://backend:8080
+      API_PROXY_PROTO: http
     ports:
       - "80:80"
     depends_on:

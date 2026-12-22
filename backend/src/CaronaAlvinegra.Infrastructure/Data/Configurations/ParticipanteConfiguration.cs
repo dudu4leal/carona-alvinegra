@@ -14,5 +14,7 @@ public class ParticipanteConfiguration : IEntityTypeConfiguration<Participante>
         builder.Property(p => p.WhatsApp).HasMaxLength(20).IsRequired();
         builder.Property(p => p.Rota).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(p => p.GrupoId).IsRequired(false);
+        builder.Property(p => p.Cpf).HasMaxLength(11);
+        builder.HasIndex(p => p.Cpf).IsUnique();
     }
 }

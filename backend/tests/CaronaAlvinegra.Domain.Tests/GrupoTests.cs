@@ -9,7 +9,7 @@ public class GrupoTests
     private static Grupo CriarGrupo() => new("Família Alvinegra", Rota.Quitandinha);
 
     private static Participante CriarParticipante(Grupo grupo, int numero) =>
-        new($"Torcedor {numero}", $"2499999{numero:0000}", grupo.Rota, grupo.Id);
+        new($"Torcedor {numero}", $"2499999{numero:0000}", CpfDeTeste.Gerar(numero), grupo.Rota, grupo.Id);
 
     [Fact]
     public void AdicionarParticipante_AceitaAteQuinzeParticipantes()
@@ -38,7 +38,7 @@ public class GrupoTests
     public void AdicionarParticipante_RotaDivergente_LancaDomainException()
     {
         var grupo = CriarGrupo();
-        var participante = new Participante("Jones", "24999999999", Rota.Bingen, grupo.Id);
+        var participante = new Participante("Jones", "24999999999", CpfDeTeste.Valido, Rota.Bingen, grupo.Id);
 
         var ex = Assert.Throws<DomainException>(() => grupo.AdicionarParticipante(participante));
 
@@ -80,7 +80,7 @@ public class GrupoTests
     [Fact]
     public void Participante_SemGrupo_EhAceitoComRotaPropria()
     {
-        var participante = new Participante("Jones", "24999999999", Rota.Bingen);
+        var participante = new Participante("Jones", "24999999999", CpfDeTeste.Valido, Rota.Bingen);
 
         Assert.Null(participante.GrupoId);
         Assert.Equal(Rota.Bingen, participante.Rota);
@@ -90,14 +90,14 @@ public class GrupoTests
     public void Participante_RejeitaNomeVazio()
     {
         Assert.Throws<DomainException>(() =>
-            new Participante("   ", "24999999999", Rota.Quitandinha));
+            new Participante("   ", "24999999999", CpfDeTeste.Valido, Rota.Quitandinha));
     }
 
     [Fact]
     public void Participante_RejeitaWhatsAppVazio()
     {
         Assert.Throws<DomainException>(() =>
-            new Participante("Jones", "", Rota.Quitandinha));
+            new Participante("Jones", "", CpfDeTeste.Valido, Rota.Quitandinha));
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public class GrupoTests
         var pagamento = new Pagamento(Guid.NewGuid(), Guid.NewGuid());
 
         Assert.False(pagamento.Pago);
-        pagamento.MarcarPago();
+        pagamento.MarcarPago(new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc));
         Assert.True(pagamento.Pago);
         pagamento.DesmarcarPago();
         Assert.False(pagamento.Pago);

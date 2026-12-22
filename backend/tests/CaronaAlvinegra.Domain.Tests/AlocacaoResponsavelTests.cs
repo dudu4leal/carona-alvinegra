@@ -62,18 +62,37 @@ public class AlocacaoResponsavelTests
         public Task<int> CountByGrupoAsync(Guid grupoId) =>
             Task.FromResult(Participantes.Count(p => p.GrupoId == grupoId));
 
+        public Task<bool> ExistsByCpfAsync(string cpf, Guid? ignorarId) =>
+            Task.FromResult(Participantes.Any(p =>
+                p.Cpf == cpf && (ignorarId == null || p.Id != ignorarId)));
+
         public Task SaveChangesAsync() => Task.CompletedTask;
     }
 
     private sealed class FakeJogoRepository : IJogoRepository
     {
-        public Task<Jogo?> GetByIdAsync(Guid id) => Task.FromResult<Jogo?>(null);
+        // Jogo aberto devolvido para qualquer id: DefinirResponsavelVanAsync carrega o jogo
+        // só para garantir que ele não está finalizado (Spec 360).
+        public Jogo Jogo { get; } = new(
+            new Competicao("Brasileirão 2026", "BR-26"),
+            new Adversario("Vasco"),
+            EstadioDeTeste.Criar(),
+            new DateTime(2026, 10, 7, 0, 0, 0, DateTimeKind.Utc),
+            new TimeOnly(17, 0),
+            "Praça 14 bis");
+
+        public Task<Jogo?> GetByIdAsync(Guid id) => Task.FromResult<Jogo?>(Jogo);
 
         public Task<List<Jogo>> GetAllAsync() => Task.FromResult(new List<Jogo>());
 
         public Task<bool> ExistsByAdversarioAsync(Guid adversarioId) => Task.FromResult(false);
 
         public Task<bool> ExistsByCompeticaoAsync(Guid competicaoId) => Task.FromResult(false);
+
+        public Task<bool> ExistsByEstadioAsync(Guid estadioId) => Task.FromResult(false);
+
+        public Task<List<int>> GetAnosComJogoFinalizadoAsync() =>
+            Task.FromResult(new List<int>());
 
         public Task AddAsync(Jogo jogo) => Task.CompletedTask;
 
@@ -137,23 +156,25 @@ public class AlocacaoResponsavelTests
         AlocacaoService Service,
         FakeAlocacaoRepository Alocacoes,
         FakeGrupoRepository Grupos,
-        FakeParticipanteRepository Participantes) CriarServico()
+        FakeParticipanteRepository Participantes,
+        FakeJogoRepository Jogos) CriarServico()
     {
         var grupos = new FakeGrupoRepository();
         var participantes = new FakeParticipanteRepository();
         var alocacoes = new FakeAlocacaoRepository();
+        var jogos = new FakeJogoRepository();
 
         var service = new AlocacaoService(
             grupos,
             participantes,
             new FakePagamentoRepository(),
-            new FakeJogoRepository(),
+            jogos,
             alocacoes,
             new FakeListaEsperaRepository(),
             new FakeParticipanteJogoRepository(),
             new Alocador());
 
-        return (service, alocacoes, grupos, participantes);
+        return (service, alocacoes, grupos, participantes, jogos);
     }
 
     private static Grupo CriarGrupo(
@@ -164,7 +185,7 @@ public class AlocacaoResponsavelTests
 
         foreach (var nome in nomes)
         {
-            var participante = new Participante(nome, "24999999999", Rota.Bingen, grupo.Id);
+            var participante = new Participante(nome, "24999999999", CpfDeTeste.Valido, Rota.Bingen, grupo.Id);
             grupo.AdicionarParticipante(participante);
             participantes.Participantes.Add(participante);
         }
@@ -191,7 +212,7 @@ public class AlocacaoResponsavelTests
     [Fact]
     public async Task DefinirResponsavelVanAsync_Sucesso_AtualizaMotoristaEResponsavel()
     {
-        var (service, alocacoes, grupos, participantes) = CriarServico();
+        var (service, alocacoes, grupos, participantes, _) = CriarServico();
         var jogoId = Guid.NewGuid();
         var (alocacao, van, grupo) = CriarCenario(jogoId, participantes);
         alocacoes.Itens.Add(alocacao);
@@ -211,7 +232,7 @@ public class AlocacaoResponsavelTests
     [Fact]
     public async Task DefinirResponsavelVanAsync_JogoSemAlocacao_RetornaNull()
     {
-        var (service, _, _, _) = CriarServico();
+        var (service, _, _, _, _) = CriarServico();
 
         Assert.Null(await service.DefinirResponsavelVanAsync(
             Guid.NewGuid(), Guid.NewGuid(), "Seu Zé", Guid.NewGuid()));
@@ -220,7 +241,7 @@ public class AlocacaoResponsavelTests
     [Fact]
     public async Task DefinirResponsavelVanAsync_VanInexistente_RetornaNull()
     {
-        var (service, alocacoes, grupos, participantes) = CriarServico();
+        var (service, alocacoes, grupos, participantes, _) = CriarServico();
         var jogoId = Guid.NewGuid();
         var (alocacao, _, grupo) = CriarCenario(jogoId, participantes);
         alocacoes.Itens.Add(alocacao);
@@ -233,7 +254,7 @@ public class AlocacaoResponsavelTests
     [Fact]
     public async Task DefinirResponsavelVanAsync_ResponsavelDeForaDavan_LancaDomainException()
     {
-        var (service, alocacoes, grupos, participantes) = CriarServico();
+        var (service, alocacoes, grupos, participantes, _) = CriarServico();
         var jogoId = Guid.NewGuid();
         var (alocacao, van, grupo) = CriarCenario(jogoId, participantes);
         var outroGrupo = CriarGrupo(participantes, "Outro");
@@ -251,7 +272,7 @@ public class AlocacaoResponsavelTests
     [Fact]
     public async Task DefinirResponsavelVanAsync_GuidEmpty_LimpaResponsavel()
     {
-        var (service, alocacoes, grupos, participantes) = CriarServico();
+        var (service, alocacoes, grupos, participantes, _) = CriarServico();
         var jogoId = Guid.NewGuid();
         var (alocacao, van, grupo) = CriarCenario(jogoId, participantes);
         alocacoes.Itens.Add(alocacao);
@@ -268,7 +289,7 @@ public class AlocacaoResponsavelTests
     [Fact]
     public async Task DefinirResponsavelVanAsync_MotoristaAcimaDeCem_LancaDomainException()
     {
-        var (service, alocacoes, grupos, participantes) = CriarServico();
+        var (service, alocacoes, grupos, participantes, _) = CriarServico();
         var jogoId = Guid.NewGuid();
         var (alocacao, van, grupo) = CriarCenario(jogoId, participantes);
         alocacoes.Itens.Add(alocacao);
@@ -279,5 +300,22 @@ public class AlocacaoResponsavelTests
                 jogoId, van.Id, new string('a', 101), grupo.Participantes.First().Id));
 
         Assert.Contains("100", ex.Message);
+    }
+
+    [Fact]
+    public async Task DefinirResponsavelVanAsync_JogoFinalizado_LancaDomainException()
+    {
+        var (service, alocacoes, grupos, participantes, jogos) = CriarServico();
+        var jogoId = Guid.NewGuid();
+        var (alocacao, van, grupo) = CriarCenario(jogoId, participantes);
+        alocacoes.Itens.Add(alocacao);
+        grupos.Grupos.Add(grupo);
+        JogoDeTeste.Finalizar(jogos.Jogo);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.DefinirResponsavelVanAsync(
+                jogoId, van.Id, "Seu Zé", grupo.Participantes.First().Id));
+
+        Assert.Equal("Jogo finalizado. Não é possível alterar.", ex.Message);
     }
 }

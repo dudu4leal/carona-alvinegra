@@ -48,6 +48,15 @@
 | 250 | logo-adversario | audited | V11 |
 | 260 | deploy-railway | implemented | V13, ADR-008 |
 | 270 | painel-inicial-e-mobile | audited | V14 |
+| 280 | busca-e-ordenacao-nas-listas | audited | V15 |
+| 290 | marcar-e-desmarcar-todos | audited | V16 |
+| 300 | pre-listas | audited | V17 |
+| 310 | pessoas-do-grupo | audited | V18 |
+| 320 | checkin-ida-volta | audited | V19 |
+| 330 | cpf-participante | audited | V20 |
+| 340 | pdf-vans-cpf | audited | V21 |
+| 350 | estadios | audited | V22 |
+| 360 | finalizar-jogo-premiacao | implemented | V23 |
 
 > Backlog ainda **não especificado** (ideias de produto, IA e melhorias): `management/ideias-futuras/ideias.md`.
 
@@ -87,4 +96,21 @@
 260 (deploy-railway) [alternativa PaaS ao 100: Railway (3 serviços Docker + Postgres); depende de 10..250 concluídos]
 
 270 (painel-inicial-e-mobile) [depende de 40, 50, 60, 70, 130, 140, 150, 190, 211, 220, 250; supersede a navegação/tabelas do 150, a ordenação no celular do 130 e a rota inicial do 90]
+
+280 (busca-e-ordenacao-nas-listas) [depende de 130, 140, 150, 240, 270; supersede a ausência de busca textual (130), a ordem crua da convocação (140) e a ordem/contagem das fichas (240)]
+  └─> 290 (marcar-e-desmarcar-todos) [depende de 60, 140, 150, 270, 280; endpoints em lote de desconvocação e pagamento + botões de marcar/desmarcar todos nas telas de convocação e pagamentos]
+
+300 (pre-listas) [depende de 20, 60, 80, 140, 220, 270, 280, 290; pré-lista de pagos na ordem de pagamento, blocos de 15 + nova coluna Pagamentos.PagoEm (migração aditiva)]
+
+310 (pessoas-do-grupo) [depende de 40, 150, 280; tela de editar grupo com pessoas, adicionar/remover e busca — somente frontend]
+
+320 (checkin-ida-volta) [depende de 211, 212, 230, 270; supersede o check-in único de 211 e remove o cartão de check-in do painel de 270]
+
+330 (cpf-participante) [depende de 10, 20, 40, 150, 280; CPF obrigatório, validado (módulo 11) e único no participante]
+
+340 (pdf-vans-cpf) [depende de 20, 70, 120, 150, 270, 330; PDF das vans (nome + CPF formatado) gerado no backend (QuestPDF) + botões em Vans do jogo e no Início; supersede parcialmente a restrição de exibição do CPF do 330]
+
+350 (estadios) [depende de 20, 50, 80, 90, 140, 150, 220, 240, 270, 280, 300, 320, 340; cadastro de estádios (nome + cidade), escolha no jogo e exibição na lista oficial, pré-lista, PDF das vans e telas (Jogos, Início, Dia do jogo, Vans do jogo)]
+
+360 (finalizar-jogo-premiacao) [depende de 20, 50, 60, 120, 140, 160, 211, 212, 270, 280, 320, 350; congela o jogo ao finalizar (toda escrita rejeitada, irreversível) e cria a Premiação do Carona (ranking por ano derivado do check-in de ida em jogos finalizados)]
 ```

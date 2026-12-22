@@ -57,8 +57,12 @@ public class ConvocacaoService
     public async Task<List<ConvocadoResponse>?> AdicionarAsync(
         Guid jogoId, List<Guid> participanteIds)
     {
-        if (await _jogos.GetByIdAsync(jogoId) is null)
+        var jogo = await _jogos.GetByIdAsync(jogoId);
+
+        if (jogo is null)
             return null;
+
+        jogo.GarantirAberto();
 
         var ids = (participanteIds ?? new List<Guid>()).Distinct().ToList();
 
@@ -82,8 +86,12 @@ public class ConvocacaoService
 
     public async Task<bool?> RemoverAsync(Guid jogoId, Guid participanteId)
     {
-        if (await _jogos.GetByIdAsync(jogoId) is null)
+        var jogo = await _jogos.GetByIdAsync(jogoId);
+
+        if (jogo is null)
             return null;
+
+        jogo.GarantirAberto();
 
         var convocacao = await _convocacoes.GetAsync(jogoId, participanteId);
 
@@ -95,18 +103,78 @@ public class ConvocacaoService
         if (pagamento is not null && pagamento.Pago)
             throw new DomainException("Não é possível remover um participante que já pagou.");
 
+        var checkin = await _checkins.GetByParticipanteJogoAsync(participanteId, jogoId);
+
+        RemoverRegistros(convocacao, pagamento, checkin);
+        await _convocacoes.SaveChangesAsync();
+
+        return true;
+    }
+
+    public async Task<RemoverParticipantesResponse?> RemoverVariosAsync(
+        Guid jogoId, List<Guid> participanteIds)
+    {
+        var jogo = await _jogos.GetByIdAsync(jogoId);
+
+        if (jogo is null)
+            return null;
+
+        jogo.GarantirAberto();
+
+        var ids = (participanteIds ?? new List<Guid>()).Distinct().ToList();
+
+        if (ids.Count == 0)
+            throw new DomainException("Informe ao menos um participante.");
+
+        var existentes = (await _convocacoes.GetParticipanteIdsAsync(jogoId)).ToHashSet();
+        var pagamentos = await _pagamentos.GetByJogoAsync(jogoId);
+        var checkins = await _checkins.GetByJogoAsync(jogoId);
+        var pagos = pagamentos
+            .Where(p => p.Pago)
+            .Select(p => p.ParticipanteId)
+            .ToHashSet();
+
+        var removidos = 0;
+        var mantidosPorPago = 0;
+
+        foreach (var id in ids.Where(existentes.Contains))
+        {
+            if (pagos.Contains(id))
+            {
+                mantidosPorPago++;
+                continue;
+            }
+
+            var convocacao = await _convocacoes.GetAsync(jogoId, id);
+
+            if (convocacao is null)
+                continue;
+
+            var pagamento = pagamentos.FirstOrDefault(p => p.ParticipanteId == id);
+            var checkin = checkins.FirstOrDefault(c => c.ParticipanteId == id);
+
+            RemoverRegistros(convocacao, pagamento, checkin);
+            removidos++;
+        }
+
+        await _convocacoes.SaveChangesAsync();
+
+        return new RemoverParticipantesResponse(removidos, mantidosPorPago);
+    }
+
+    /// <summary>
+    /// Cascata única de remoção da convocação: ParticipanteJogo + Pagamento do par (se recebido) +
+    /// CheckinEmbarque do par (se recebido). Usada pelo DELETE individual e pelo lote.
+    /// </summary>
+    private void RemoverRegistros(
+        ParticipanteJogo convocacao, Pagamento? pagamento, CheckinEmbarque? checkin)
+    {
         _convocacoes.Remove(convocacao);
 
         if (pagamento is not null)
             _pagamentos.Remove(pagamento);
 
-        var checkin = await _checkins.GetByParticipanteJogoAsync(participanteId, jogoId);
-
         if (checkin is not null)
             _checkins.Remove(checkin);
-
-        await _convocacoes.SaveChangesAsync();
-
-        return true;
     }
 }

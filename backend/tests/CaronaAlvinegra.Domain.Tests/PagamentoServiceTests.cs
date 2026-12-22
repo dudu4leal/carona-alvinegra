@@ -8,6 +8,8 @@ namespace CaronaAlvinegra.Domain.Tests;
 
 public class PagamentoServiceTests
 {
+    private static readonly DateTime InstantePago = new(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc);
+
     private sealed class FakePagamentoRepository : IPagamentoRepository
     {
         public List<Pagamento> Pagamentos { get; } = new();
@@ -46,6 +48,12 @@ public class PagamentoServiceTests
 
         public Task<bool> ExistsByCompeticaoAsync(Guid competicaoId) =>
             Task.FromResult(Jogos.Any(j => j.CompeticaoId == competicaoId));
+
+        public Task<bool> ExistsByEstadioAsync(Guid estadioId) =>
+            Task.FromResult(Jogos.Any(j => j.EstadioId == estadioId));
+
+        public Task<List<int>> GetAnosComJogoFinalizadoAsync() =>
+            Task.FromResult(Jogos.Where(j => j.Finalizado).Select(j => j.Data.Year).Distinct().ToList());
 
         public Task AddAsync(Jogo jogo)
         {
@@ -91,15 +99,20 @@ public class PagamentoServiceTests
         public Task<int> CountByGrupoAsync(Guid grupoId) =>
             Task.FromResult(Participantes.Count(p => p.GrupoId == grupoId));
 
+        public Task<bool> ExistsByCpfAsync(string cpf, Guid? ignorarId) =>
+            Task.FromResult(Participantes.Any(p =>
+                p.Cpf == cpf && (ignorarId == null || p.Id != ignorarId)));
+
         public Task SaveChangesAsync() => Task.CompletedTask;
     }
 
     private sealed class FakeParticipanteJogoRepository : IParticipanteJogoRepository
     {
         public bool Convocado { get; set; } = true;
+        public List<Guid> Convocados { get; } = new();
 
         public Task<List<Guid>> GetParticipanteIdsAsync(Guid jogoId) =>
-            Task.FromResult(new List<Guid>());
+            Task.FromResult(Convocados.ToList());
 
         public Task<bool> ExistsAsync(Guid jogoId, Guid participanteId) =>
             Task.FromResult(Convocado);
@@ -118,7 +131,8 @@ public class PagamentoServiceTests
         PagamentoService Service,
         FakePagamentoRepository Pagamentos,
         FakeJogoRepository Jogos,
-        FakeParticipanteRepository Participantes) CriarServico(bool convocado = true)
+        FakeParticipanteRepository Participantes,
+        FakeParticipanteJogoRepository Convocacoes) CriarServico(bool convocado = true)
     {
         var pagamentos = new FakePagamentoRepository();
         var jogos = new FakeJogoRepository();
@@ -126,10 +140,11 @@ public class PagamentoServiceTests
         var convocacoes = new FakeParticipanteJogoRepository { Convocado = convocado };
 
         return (
-            new PagamentoService(pagamentos, jogos, participantes, convocacoes),
+            new PagamentoService(pagamentos, jogos, participantes, convocacoes, new RelogioFixo(InstantePago)),
             pagamentos,
             jogos,
-            participantes);
+            participantes,
+            convocacoes);
     }
 
     private static Jogo CriarJogo(FakeJogoRepository jogos, DateTime momento)
@@ -137,6 +152,7 @@ public class PagamentoServiceTests
         var jogo = new Jogo(
             new Competicao("Brasileirão 2026", "BR-26"),
             new Adversario("Vasco"),
+            EstadioDeTeste.Criar(),
             momento.Date,
             TimeOnly.FromDateTime(momento),
             "Praça 14 bis");
@@ -146,7 +162,7 @@ public class PagamentoServiceTests
 
     private static Participante CriarParticipante(FakeParticipanteRepository participantes)
     {
-        var participante = new Participante("Jones", "24999999999", Rota.Quitandinha);
+        var participante = new Participante("Jones", "24999999999", CpfDeTeste.Valido, Rota.Quitandinha);
         participantes.Participantes.Add(participante);
         return participante;
     }
@@ -154,7 +170,7 @@ public class PagamentoServiceTests
     [Fact]
     public async Task MarcarPagoAsync_CriaPagamentoPago()
     {
-        var (service, pagamentos, jogos, participantes) = CriarServico();
+        var (service, pagamentos, jogos, participantes, _) = CriarServico();
         var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
         var participante = CriarParticipante(participantes);
 
@@ -163,12 +179,13 @@ public class PagamentoServiceTests
         Assert.NotNull(response);
         Assert.True(response!.Pago);
         Assert.Single(pagamentos.Pagamentos);
+        Assert.Equal(InstantePago, pagamentos.Pagamentos[0].PagoEm);
     }
 
     [Fact]
     public async Task MarcarPagoAsync_QuandoJaPago_EhIdempotente()
     {
-        var (service, pagamentos, jogos, participantes) = CriarServico();
+        var (service, pagamentos, jogos, participantes, _) = CriarServico();
         var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
         var participante = CriarParticipante(participantes);
 
@@ -183,7 +200,7 @@ public class PagamentoServiceTests
     [Fact]
     public async Task MarcarPagoAsync_JogoInexistente_RetornaNull()
     {
-        var (service, _, _, participantes) = CriarServico();
+        var (service, _, _, participantes, _) = CriarServico();
         var participante = CriarParticipante(participantes);
 
         Assert.Null(await service.MarcarPagoAsync(Guid.NewGuid(), participante.Id));
@@ -192,7 +209,7 @@ public class PagamentoServiceTests
     [Fact]
     public async Task MarcarPagoAsync_ParticipanteInexistente_RetornaNull()
     {
-        var (service, _, jogos, _) = CriarServico();
+        var (service, _, jogos, _, _) = CriarServico();
         var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
 
         Assert.Null(await service.MarcarPagoAsync(jogo.Id, Guid.NewGuid()));
@@ -201,7 +218,7 @@ public class PagamentoServiceTests
     [Fact]
     public async Task DesmarcarPagoAsync_MaisDeQuarentaEOitoHoras_ReembolsoDevido()
     {
-        var (service, pagamentos, jogos, participantes) = CriarServico();
+        var (service, pagamentos, jogos, participantes, _) = CriarServico();
         var jogo = CriarJogo(jogos, DateTime.Now.AddHours(72));
         var participante = CriarParticipante(participantes);
         await service.MarcarPagoAsync(jogo.Id, participante.Id);
@@ -216,7 +233,7 @@ public class PagamentoServiceTests
     [Fact]
     public async Task DesmarcarPagoAsync_MenosDeQuarentaEOitoHoras_SemReembolso()
     {
-        var (service, pagamentos, jogos, participantes) = CriarServico();
+        var (service, pagamentos, jogos, participantes, _) = CriarServico();
         var jogo = CriarJogo(jogos, DateTime.Now.AddHours(24));
         var participante = CriarParticipante(participantes);
         await service.MarcarPagoAsync(jogo.Id, participante.Id);
@@ -231,7 +248,7 @@ public class PagamentoServiceTests
     [Fact]
     public async Task DesmarcarPagoAsync_QuandoJaNaoPago_MantemFalse()
     {
-        var (service, pagamentos, jogos, participantes) = CriarServico();
+        var (service, pagamentos, jogos, participantes, _) = CriarServico();
         var jogo = CriarJogo(jogos, DateTime.Now.AddHours(72));
         var participante = CriarParticipante(participantes);
         await service.MarcarPagoAsync(jogo.Id, participante.Id);
@@ -247,7 +264,7 @@ public class PagamentoServiceTests
     [Fact]
     public async Task DesmarcarPagoAsync_SemPagamento_RetornaSemReembolsoESemCriar()
     {
-        var (service, pagamentos, jogos, participantes) = CriarServico();
+        var (service, pagamentos, jogos, participantes, _) = CriarServico();
         var jogo = CriarJogo(jogos, DateTime.Now.AddHours(72));
         var participante = CriarParticipante(participantes);
 
@@ -261,7 +278,7 @@ public class PagamentoServiceTests
     [Fact]
     public async Task DesmarcarPagoAsync_JogoInexistente_RetornaNull()
     {
-        var (service, _, _, _) = CriarServico();
+        var (service, _, _, _, _) = CriarServico();
 
         Assert.Null(await service.DesmarcarPagoAsync(Guid.NewGuid(), Guid.NewGuid()));
     }
@@ -269,7 +286,7 @@ public class PagamentoServiceTests
     [Fact]
     public async Task MarcarPagoAsync_NaoConvocado_LancaDomainException()
     {
-        var (service, pagamentos, jogos, participantes) = CriarServico(convocado: false);
+        var (service, pagamentos, jogos, participantes, _) = CriarServico(convocado: false);
         var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
         var participante = CriarParticipante(participantes);
 
@@ -278,5 +295,239 @@ public class PagamentoServiceTests
 
         Assert.Contains("convocado", ex.Message);
         Assert.Empty(pagamentos.Pagamentos);
+    }
+
+    [Fact]
+    public async Task MarcarPagoVariosAsync_JogoInexistente_RetornaNull()
+    {
+        var (service, _, _, _, _) = CriarServico();
+
+        var resultado = await service.MarcarPagoVariosAsync(
+            Guid.NewGuid(), new List<Guid> { Guid.NewGuid() });
+
+        Assert.Null(resultado);
+    }
+
+    [Fact]
+    public async Task MarcarPagoVariosAsync_ListaVazia_LancaDomainException()
+    {
+        var (service, _, jogos, _, _) = CriarServico();
+        var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.MarcarPagoVariosAsync(jogo.Id, new List<Guid>()));
+
+        Assert.Contains("ao menos um participante", ex.Message);
+    }
+
+    [Fact]
+    public async Task MarcarPagoVariosAsync_ParticipanteInexistente_LancaDomainException()
+    {
+        var (service, pagamentos, jogos, _, _) = CriarServico();
+        var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.MarcarPagoVariosAsync(jogo.Id, new List<Guid> { Guid.NewGuid() }));
+
+        Assert.Contains("não encontrado", ex.Message);
+        Assert.Empty(pagamentos.Pagamentos);
+    }
+
+    [Fact]
+    public async Task MarcarPagoVariosAsync_NaoConvocado_LancaDomainException()
+    {
+        var (service, pagamentos, jogos, participantes, _) = CriarServico();
+        var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
+        var participante = CriarParticipante(participantes);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.MarcarPagoVariosAsync(jogo.Id, new List<Guid> { participante.Id }));
+
+        Assert.Contains("convocado", ex.Message);
+        Assert.Empty(pagamentos.Pagamentos);
+    }
+
+    [Fact]
+    public async Task MarcarPagoVariosAsync_MarcaTodosECriaPagamentos()
+    {
+        var (service, pagamentos, jogos, participantes, convocacoes) = CriarServico();
+        var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
+        var a = CriarParticipante(participantes);
+        var b = CriarParticipante(participantes);
+        convocacoes.Convocados.AddRange(new[] { a.Id, b.Id });
+        pagamentos.Pagamentos.Add(new Pagamento(a.Id, jogo.Id));
+
+        var resultado = await service.MarcarPagoVariosAsync(
+            jogo.Id, new List<Guid> { a.Id, b.Id });
+
+        Assert.NotNull(resultado);
+        Assert.Equal(2, resultado!.Marcados);
+        Assert.Equal(2, pagamentos.Pagamentos.Count);
+        Assert.All(pagamentos.Pagamentos, p => Assert.True(p.Pago));
+        Assert.All(pagamentos.Pagamentos, p => Assert.Equal(InstantePago, p.PagoEm));
+    }
+
+    [Fact]
+    public async Task MarcarPagoVariosAsync_Idempotente_ComJaPagoEContaUmaVezPorId()
+    {
+        var (service, pagamentos, jogos, participantes, convocacoes) = CriarServico();
+        var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
+        var a = CriarParticipante(participantes);
+        var b = CriarParticipante(participantes);
+        convocacoes.Convocados.AddRange(new[] { a.Id, b.Id });
+        var pago = new Pagamento(a.Id, jogo.Id);
+        pago.MarcarPago(new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc));
+        pagamentos.Pagamentos.Add(pago);
+
+        var resultado = await service.MarcarPagoVariosAsync(
+            jogo.Id, new List<Guid> { a.Id, a.Id, b.Id });
+
+        Assert.NotNull(resultado);
+        Assert.Equal(2, resultado!.Marcados);
+        Assert.Equal(2, pagamentos.Pagamentos.Count);
+        Assert.All(pagamentos.Pagamentos, p => Assert.True(p.Pago));
+    }
+
+    [Fact]
+    public async Task DesmarcarPagoVariosAsync_JogoInexistente_RetornaNull()
+    {
+        var (service, _, _, _, _) = CriarServico();
+
+        var resultado = await service.DesmarcarPagoVariosAsync(
+            Guid.NewGuid(), new List<Guid> { Guid.NewGuid() });
+
+        Assert.Null(resultado);
+    }
+
+    [Fact]
+    public async Task DesmarcarPagoVariosAsync_ListaVazia_LancaDomainException()
+    {
+        var (service, _, jogos, _, _) = CriarServico();
+        var jogo = CriarJogo(jogos, DateTime.Now.AddHours(72));
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.DesmarcarPagoVariosAsync(jogo.Id, new List<Guid>()));
+
+        Assert.Contains("ao menos um participante", ex.Message);
+    }
+
+    [Fact]
+    public async Task DesmarcarPagoVariosAsync_MaisDe48Horas_ReembolsoDevido()
+    {
+        var (service, pagamentos, jogos, participantes, _) = CriarServico();
+        var jogo = CriarJogo(jogos, DateTime.Now.AddHours(72));
+        var a = CriarParticipante(participantes);
+        var b = CriarParticipante(participantes);
+        var pagoA = new Pagamento(a.Id, jogo.Id);
+        pagoA.MarcarPago(new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc));
+        var pagoB = new Pagamento(b.Id, jogo.Id);
+        pagoB.MarcarPago(new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc));
+        pagamentos.Pagamentos.Add(pagoA);
+        pagamentos.Pagamentos.Add(pagoB);
+
+        var resultado = await service.DesmarcarPagoVariosAsync(
+            jogo.Id, new List<Guid> { a.Id, b.Id });
+
+        Assert.NotNull(resultado);
+        Assert.Equal(2, resultado!.Desmarcados);
+        Assert.True(resultado.ReembolsoDevido);
+        Assert.All(pagamentos.Pagamentos, p => Assert.False(p.Pago));
+        Assert.All(pagamentos.Pagamentos, p => Assert.Null(p.PagoEm));
+    }
+
+    [Fact]
+    public async Task DesmarcarPagoVariosAsync_MenosDe48Horas_SemReembolso()
+    {
+        var (service, pagamentos, jogos, participantes, _) = CriarServico();
+        var jogo = CriarJogo(jogos, DateTime.Now.AddHours(24));
+        var a = CriarParticipante(participantes);
+        var b = CriarParticipante(participantes);
+        var pagoA = new Pagamento(a.Id, jogo.Id);
+        pagoA.MarcarPago(new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc));
+        var pagoB = new Pagamento(b.Id, jogo.Id);
+        pagoB.MarcarPago(new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc));
+        pagamentos.Pagamentos.Add(pagoA);
+        pagamentos.Pagamentos.Add(pagoB);
+
+        var resultado = await service.DesmarcarPagoVariosAsync(
+            jogo.Id, new List<Guid> { a.Id, b.Id });
+
+        Assert.NotNull(resultado);
+        Assert.Equal(2, resultado!.Desmarcados);
+        Assert.False(resultado.ReembolsoDevido);
+        Assert.All(pagamentos.Pagamentos, p => Assert.False(p.Pago));
+    }
+
+    [Fact]
+    public async Task DesmarcarPagoVariosAsync_IgnoraNaoPagoESemPagamento()
+    {
+        var (service, pagamentos, jogos, participantes, _) = CriarServico();
+        var jogo = CriarJogo(jogos, DateTime.Now.AddHours(72));
+        var a = CriarParticipante(participantes);
+        var b = CriarParticipante(participantes);
+        var c = CriarParticipante(participantes);
+        var pagoA = new Pagamento(a.Id, jogo.Id);
+        pagoA.MarcarPago(new DateTime(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc));
+        pagamentos.Pagamentos.Add(pagoA);
+        pagamentos.Pagamentos.Add(new Pagamento(b.Id, jogo.Id));
+
+        var resultado = await service.DesmarcarPagoVariosAsync(
+            jogo.Id, new List<Guid> { a.Id, b.Id, c.Id });
+
+        Assert.NotNull(resultado);
+        Assert.Equal(1, resultado!.Desmarcados);
+        Assert.True(resultado.ReembolsoDevido);
+        Assert.Equal(2, pagamentos.Pagamentos.Count);
+        Assert.All(pagamentos.Pagamentos, p => Assert.False(p.Pago));
+        Assert.DoesNotContain(pagamentos.Pagamentos, p => p.ParticipanteId == c.Id);
+    }
+
+    [Fact]
+    public async Task DesmarcarPagoVariosAsync_NadaAlterado_ReembolsoFalso()
+    {
+        var (service, pagamentos, jogos, participantes, _) = CriarServico();
+        var jogo = CriarJogo(jogos, DateTime.Now.AddHours(72));
+        var b = CriarParticipante(participantes);
+        var c = CriarParticipante(participantes);
+        pagamentos.Pagamentos.Add(new Pagamento(b.Id, jogo.Id));
+
+        var resultado = await service.DesmarcarPagoVariosAsync(
+            jogo.Id, new List<Guid> { b.Id, c.Id });
+
+        Assert.NotNull(resultado);
+        Assert.Equal(0, resultado!.Desmarcados);
+        Assert.False(resultado.ReembolsoDevido);
+        var restante = Assert.Single(pagamentos.Pagamentos);
+        Assert.Equal(b.Id, restante.ParticipanteId);
+        Assert.False(restante.Pago);
+    }
+
+    [Fact]
+    public async Task MarcarPagoAsync_JogoFinalizado_LancaDomainException()
+    {
+        var (service, pagamentos, jogos, participantes, _) = CriarServico();
+        var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
+        var participante = CriarParticipante(participantes);
+        JogoDeTeste.Finalizar(jogo);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.MarcarPagoAsync(jogo.Id, participante.Id));
+
+        Assert.Equal("Jogo finalizado. Não é possível alterar.", ex.Message);
+        Assert.Empty(pagamentos.Pagamentos);
+    }
+
+    [Fact]
+    public async Task ListarPorJogoAsync_JogoFinalizado_ContinuaListando()
+    {
+        var (service, _, jogos, participantes, _) = CriarServico();
+        var jogo = CriarJogo(jogos, DateTime.Now.AddDays(7));
+        var participante = CriarParticipante(participantes);
+        await service.MarcarPagoAsync(jogo.Id, participante.Id);
+        JogoDeTeste.Finalizar(jogo);
+
+        var resultado = await service.ListarPorJogoAsync(jogo.Id);
+
+        Assert.Single(resultado);
     }
 }

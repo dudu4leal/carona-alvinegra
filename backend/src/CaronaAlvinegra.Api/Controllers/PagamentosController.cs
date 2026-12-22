@@ -36,4 +36,20 @@ public class PagamentosController : ControllerBase
         var resultado = await _service.DesmarcarPagoAsync(jogoId, participanteId);
         return resultado is null ? NotFound() : Ok(resultado);
     }
+
+    [HttpPost("marcar-pago")]
+    public async Task<ActionResult<MarcarPagamentosResponse>> MarcarPagoVarios(
+        Guid jogoId, [FromBody] MarcarPagamentosRequest request)
+    {
+        var resultado = await _service.MarcarPagoVariosAsync(jogoId, request.ParticipanteIds);
+        return resultado is null ? NotFound() : Ok(resultado);
+    }
+
+    [HttpPost("desmarcar-pago")]
+    public async Task<ActionResult<DesmarcarPagamentosResponse>> DesmarcarPagoVarios(
+        Guid jogoId, [FromBody] DesmarcarPagamentosRequest request)
+    {
+        var resultado = await _service.DesmarcarPagoVariosAsync(jogoId, request.ParticipanteIds);
+        return resultado is null ? NotFound() : Ok(resultado);
+    }
 }

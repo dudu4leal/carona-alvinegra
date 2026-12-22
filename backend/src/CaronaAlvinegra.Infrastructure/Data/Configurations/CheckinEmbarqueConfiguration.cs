@@ -12,7 +12,10 @@ public class CheckinEmbarqueConfiguration : IEntityTypeConfiguration<CheckinEmba
         builder.HasKey(c => c.Id);
         builder.Property(c => c.ParticipanteId).IsRequired();
         builder.Property(c => c.JogoId).IsRequired();
-        builder.Property(c => c.Embarcou).IsRequired();
+        builder.Property(c => c.EmbarcouIda).IsRequired();
+        builder.Property(c => c.HorarioIda);
+        builder.Property(c => c.EmbarcouVolta).IsRequired();
+        builder.Property(c => c.HorarioVolta);
 
         builder.HasOne<Participante>()
             .WithMany()

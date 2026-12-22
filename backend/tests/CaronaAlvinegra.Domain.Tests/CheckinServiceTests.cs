@@ -32,6 +32,7 @@ public class CheckinServiceTests
         var jogo = new Jogo(
             new Competicao("Brasileirão 2026", "BR-26"),
             new Adversario("Vasco"),
+            EstadioDeTeste.Criar(),
             new DateTime(2026, 10, 7),
             new TimeOnly(17, 0),
             "Praça 14 bis");
@@ -44,7 +45,7 @@ public class CheckinServiceTests
         FakeParticipanteRepository participantes,
         string nome = "Jones")
     {
-        var participante = new Participante(nome, "24999999999", Rota.Quitandinha);
+        var participante = new Participante(nome, "24999999999", CpfDeTeste.Valido, Rota.Quitandinha);
         participantes.Participantes.Add(participante);
         return participante;
     }
@@ -88,7 +89,7 @@ public class CheckinServiceTests
         var (service, _, participantes, _, _) = CriarServico();
         var participante = CriarParticipante(participantes);
 
-        Assert.Null(await service.MarcarEmbarqueAsync(Guid.NewGuid(), participante.Id));
+        Assert.Null(await service.MarcarEmbarqueAsync(Guid.NewGuid(), participante.Id, SentidoEmbarque.Ida));
     }
 
     [Fact]
@@ -97,7 +98,7 @@ public class CheckinServiceTests
         var (service, jogos, _, _, _) = CriarServico();
         var jogo = CriarJogo(jogos);
 
-        Assert.Null(await service.MarcarEmbarqueAsync(jogo.Id, Guid.NewGuid()));
+        Assert.Null(await service.MarcarEmbarqueAsync(jogo.Id, Guid.NewGuid(), SentidoEmbarque.Ida));
     }
 
     [Fact]
@@ -108,26 +109,28 @@ public class CheckinServiceTests
         var participante = CriarParticipante(participantes);
 
         var ex = await Assert.ThrowsAsync<DomainException>(() =>
-            service.MarcarEmbarqueAsync(jogo.Id, participante.Id));
+            service.MarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Ida));
 
         Assert.Contains("não está convocado", ex.Message);
     }
 
     [Fact]
-    public async Task MarcarEmbarqueAsync_CriaCheckinEmbarcado()
+    public async Task MarcarEmbarqueAsync_CriaCheckinEmbarcadoNaIda()
     {
         var (service, jogos, participantes, _, convocacoes) = CriarServico();
         var jogo = CriarJogo(jogos);
         var participante = CriarParticipante(participantes);
         Convocar(convocacoes, jogo, participante);
 
-        var resultado = await service.MarcarEmbarqueAsync(jogo.Id, participante.Id);
+        var resultado = await service.MarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Ida);
 
         Assert.NotNull(resultado);
-        Assert.True(resultado!.Embarcou);
-        Assert.NotNull(resultado.HorarioCheckin);
-        Assert.True(resultado.HorarioCheckin <= DateTime.UtcNow);
-        Assert.Equal(DateTimeKind.Utc, resultado.HorarioCheckin!.Value.Kind);
+        Assert.True(resultado!.EmbarcouIda);
+        Assert.NotNull(resultado.HorarioIda);
+        Assert.True(resultado.HorarioIda <= DateTime.UtcNow);
+        Assert.Equal(DateTimeKind.Utc, resultado.HorarioIda!.Value.Kind);
+        Assert.False(resultado.EmbarcouVolta);
+        Assert.Null(resultado.HorarioVolta);
     }
 
     [Fact]
@@ -138,11 +141,48 @@ public class CheckinServiceTests
         var participante = CriarParticipante(participantes);
         Convocar(convocacoes, jogo, participante);
 
-        var primeiro = await service.MarcarEmbarqueAsync(jogo.Id, participante.Id);
+        var primeiro = await service.MarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Ida);
         await Task.Delay(20);
-        var segundo = await service.MarcarEmbarqueAsync(jogo.Id, participante.Id);
+        var segundo = await service.MarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Ida);
 
-        Assert.Equal(primeiro!.HorarioCheckin, segundo!.HorarioCheckin);
+        Assert.Equal(primeiro!.HorarioIda, segundo!.HorarioIda);
+    }
+
+    [Fact]
+    public async Task MarcarEmbarqueAsync_IdaEDepoisVolta_MantemOsDoisHorarios()
+    {
+        var (service, jogos, participantes, _, convocacoes) = CriarServico();
+        var jogo = CriarJogo(jogos);
+        var participante = CriarParticipante(participantes);
+        Convocar(convocacoes, jogo, participante);
+
+        var ida = await service.MarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Ida);
+        await Task.Delay(20);
+        var volta = await service.MarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Volta);
+
+        Assert.NotNull(volta);
+        Assert.True(volta!.EmbarcouIda);
+        Assert.Equal(ida!.HorarioIda, volta.HorarioIda);
+        Assert.True(volta.EmbarcouVolta);
+        Assert.NotNull(volta.HorarioVolta);
+        Assert.True(volta.HorarioVolta > volta.HorarioIda);
+    }
+
+    [Fact]
+    public async Task MarcarEmbarqueAsync_EmbarcarVoltaSemIda_NaoMarcaAIda()
+    {
+        var (service, jogos, participantes, _, convocacoes) = CriarServico();
+        var jogo = CriarJogo(jogos);
+        var participante = CriarParticipante(participantes);
+        Convocar(convocacoes, jogo, participante);
+
+        var resultado = await service.MarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Volta);
+
+        Assert.NotNull(resultado);
+        Assert.False(resultado!.EmbarcouIda);
+        Assert.Null(resultado.HorarioIda);
+        Assert.True(resultado.EmbarcouVolta);
+        Assert.NotNull(resultado.HorarioVolta);
     }
 
     [Fact]
@@ -151,37 +191,108 @@ public class CheckinServiceTests
         var (service, _, participantes, _, _) = CriarServico();
         var participante = CriarParticipante(participantes);
 
-        Assert.Null(await service.DesmarcarEmbarqueAsync(Guid.NewGuid(), participante.Id));
+        Assert.Null(await service.DesmarcarEmbarqueAsync(Guid.NewGuid(), participante.Id, SentidoEmbarque.Ida));
     }
 
     [Fact]
-    public async Task DesmarcarEmbarqueAsync_SemRegistro_RetornaEmbarcouFalseSemGravar()
+    public async Task DesmarcarEmbarqueAsync_SemRegistro_RetornaOsSeisCamposFalsosSemGravar()
     {
         var (service, jogos, participantes, checkins, _) = CriarServico();
         var jogo = CriarJogo(jogos);
         var participante = CriarParticipante(participantes);
 
-        var resultado = await service.DesmarcarEmbarqueAsync(jogo.Id, participante.Id);
+        var resultado = await service.DesmarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Ida);
 
         Assert.NotNull(resultado);
-        Assert.False(resultado!.Embarcou);
-        Assert.Null(resultado.HorarioCheckin);
+        Assert.False(resultado!.EmbarcouIda);
+        Assert.Null(resultado.HorarioIda);
+        Assert.False(resultado.EmbarcouVolta);
+        Assert.Null(resultado.HorarioVolta);
         Assert.Empty(checkins.Checkins);
     }
 
     [Fact]
-    public async Task DesmarcarEmbarqueAsync_LimpaHorario()
+    public async Task DesmarcarEmbarqueAsync_LimpaHorarioDaIda()
     {
         var (service, jogos, participantes, _, convocacoes) = CriarServico();
         var jogo = CriarJogo(jogos);
         var participante = CriarParticipante(participantes);
         Convocar(convocacoes, jogo, participante);
-        await service.MarcarEmbarqueAsync(jogo.Id, participante.Id);
+        await service.MarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Ida);
 
-        var resultado = await service.DesmarcarEmbarqueAsync(jogo.Id, participante.Id);
+        var resultado = await service.DesmarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Ida);
 
         Assert.NotNull(resultado);
-        Assert.False(resultado!.Embarcou);
-        Assert.Null(resultado.HorarioCheckin);
+        Assert.False(resultado!.EmbarcouIda);
+        Assert.Null(resultado.HorarioIda);
+    }
+
+    [Fact]
+    public async Task DesmarcarEmbarqueAsync_IdaMantemAVolta()
+    {
+        var (service, jogos, participantes, _, convocacoes) = CriarServico();
+        var jogo = CriarJogo(jogos);
+        var participante = CriarParticipante(participantes);
+        Convocar(convocacoes, jogo, participante);
+        await service.MarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Ida);
+        var volta = await service.MarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Volta);
+
+        var resultado = await service.DesmarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Ida);
+
+        Assert.NotNull(resultado);
+        Assert.False(resultado!.EmbarcouIda);
+        Assert.Null(resultado.HorarioIda);
+        Assert.True(resultado.EmbarcouVolta);
+        Assert.Equal(volta!.HorarioVolta, resultado.HorarioVolta);
+    }
+
+    [Fact]
+    public async Task DesmarcarEmbarqueAsync_DesembarcarVolta_NaoAlteraAIda()
+    {
+        var (service, jogos, participantes, _, convocacoes) = CriarServico();
+        var jogo = CriarJogo(jogos);
+        var participante = CriarParticipante(participantes);
+        Convocar(convocacoes, jogo, participante);
+        var ida = await service.MarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Ida);
+        await service.MarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Volta);
+
+        var resultado = await service.DesmarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Volta);
+
+        Assert.NotNull(resultado);
+        Assert.True(resultado!.EmbarcouIda);
+        Assert.Equal(ida!.HorarioIda, resultado.HorarioIda);
+        Assert.False(resultado.EmbarcouVolta);
+        Assert.Null(resultado.HorarioVolta);
+    }
+
+    [Fact]
+    public async Task MarcarEmbarqueAsync_JogoFinalizado_LancaDomainException()
+    {
+        var (service, jogos, participantes, checkins, convocacoes) = CriarServico();
+        var jogo = CriarJogo(jogos);
+        var participante = CriarParticipante(participantes);
+        Convocar(convocacoes, jogo, participante);
+        JogoDeTeste.Finalizar(jogo);
+
+        var ex = await Assert.ThrowsAsync<DomainException>(() =>
+            service.MarcarEmbarqueAsync(jogo.Id, participante.Id, SentidoEmbarque.Ida));
+
+        Assert.Equal("Jogo finalizado. Não é possível alterar.", ex.Message);
+        Assert.Empty(checkins.Checkins);
+    }
+
+    [Fact]
+    public async Task ListarAsync_JogoFinalizado_ContinuaListando()
+    {
+        var (service, jogos, participantes, checkins, _) = CriarServico();
+        var jogo = CriarJogo(jogos);
+        var participante = CriarParticipante(participantes);
+        checkins.Checkins.Add(new CheckinEmbarque(participante.Id, jogo.Id, DateTime.UtcNow));
+        JogoDeTeste.Finalizar(jogo);
+
+        var resultado = await service.ListarAsync(jogo.Id);
+
+        Assert.NotNull(resultado);
+        Assert.True(Assert.Single(resultado!).EmbarcouIda);
     }
 }

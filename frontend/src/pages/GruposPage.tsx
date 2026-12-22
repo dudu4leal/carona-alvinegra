@@ -7,10 +7,14 @@ import axios from 'axios';
 import { api, apiErrorMessage } from '../api/client';
 import CabecalhoOrdenavel from '../components/CabecalhoOrdenavel';
 import SeletorOrdenacao from '../components/SeletorOrdenacao';
+import CampoBusca from '../components/CampoBusca';
+import { useBusca } from '../hooks/useBusca';
 import { compararPorNome, useOrdenacao } from '../hooks/useOrdenacao';
 import type { Grupo, GrupoRequest, Rota } from '../types';
 
 const ROTAS: Rota[] = ['Quitandinha', 'Bingen'];
+
+const textosDoGrupo = (g: Grupo) => [g.nome];
 
 type CampoGrupo = 'nome' | 'rota' | 'participantes';
 
@@ -25,6 +29,7 @@ export default function GruposPage() {
   const [grupos, setGrupos] = useState<Grupo[]>([]);
   const [nome, setNome] = useState('');
   const [rota, setRota] = useState<Rota>('Quitandinha');
+  const [busca, setBusca] = useState('');
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
 
@@ -60,8 +65,11 @@ export default function GruposPage() {
     }
   }, []);
 
+  const visiveis = useBusca(grupos, busca, textosDoGrupo);
+  const termo = busca.trim();
+
   const { ordenados, campo, direcao, ordenarPor } = useOrdenacao<Grupo, CampoGrupo>(
-    grupos,
+    visiveis,
     comparar,
     'nome',
     compararPorNome,
@@ -139,6 +147,8 @@ export default function GruposPage() {
         <p className="carregando">Carregando…</p>
       ) : (
         <>
+          <CampoBusca valor={busca} onChange={setBusca} placeholder="Pesquisar por nome" />
+
           <SeletorOrdenacao
             campos={CAMPOS_ORDENACAO}
             campoAtivo={campo}
@@ -176,7 +186,9 @@ export default function GruposPage() {
             <tbody>
               {ordenados.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="vazio">Nenhum grupo cadastrado.</td>
+                  <td colSpan={4} className="vazio">
+                    {grupos.length === 0 ? 'Nenhum grupo cadastrado.' : `Nenhum resultado para "${termo}".`}
+                  </td>
                 </tr>
               )}
 

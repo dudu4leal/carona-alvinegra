@@ -45,5 +45,9 @@ public class ParticipanteRepository : IParticipanteRepository
     public Task<int> CountByGrupoAsync(Guid grupoId) =>
         _context.Participantes.CountAsync(p => p.GrupoId == grupoId);
 
+    public Task<bool> ExistsByCpfAsync(string cpf, Guid? ignorarId) =>
+        _context.Participantes.AnyAsync(p =>
+            p.Cpf == cpf && (ignorarId == null || p.Id != ignorarId));
+
     public Task SaveChangesAsync() => _context.SaveChangesAsync();
 }

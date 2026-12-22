@@ -13,6 +13,8 @@ public class JogoConfiguration : IEntityTypeConfiguration<Jogo>
         builder.Property(j => j.Data).IsRequired();
         builder.Property(j => j.HorarioSaida).IsRequired();
         builder.Property(j => j.PontoEmbarque).HasMaxLength(200).IsRequired();
+        builder.Property(j => j.Finalizado).IsRequired();
+        builder.Property(j => j.FinalizadoEm);
 
         builder.HasOne(j => j.Competicao)
             .WithMany()
@@ -22,6 +24,11 @@ public class JogoConfiguration : IEntityTypeConfiguration<Jogo>
         builder.HasOne(j => j.Adversario)
             .WithMany()
             .HasForeignKey(j => j.AdversarioId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(j => j.Estadio)
+            .WithMany()
+            .HasForeignKey(j => j.EstadioId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

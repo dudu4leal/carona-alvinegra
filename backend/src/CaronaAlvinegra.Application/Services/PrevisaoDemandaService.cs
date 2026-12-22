@@ -83,7 +83,7 @@ public class PrevisaoDemandaService
             foreach (var rota in RotasAtendidas)
             {
                 var embarcados = doJogo.Count(c =>
-                    c.Embarcou &&
+                    c.EmbarcouIda &&
                     rotaPorParticipante.TryGetValue(c.ParticipanteId, out var rotaParticipante) &&
                     rotaParticipante == rota);
 
